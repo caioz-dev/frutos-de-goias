@@ -88,3 +88,38 @@ def test_seed_insere_sabores_sem_duplicar(app):
     assert len(seed.SABORES["Especiais"]) == 6 and "Chocolate Belga" in seed.SABORES["Especiais"]
     # Ordem das categorias na página: Tradicionais, Premium, Especiais, Kids...
     assert list(seed.SABORES)[:3] == ["Tradicionais", "Premium", "Especiais"]
+
+
+# ------------------------------------------------------------ limitador no banco
+
+def test_bloqueio_vale_entre_instancias(app):
+    """Na Vercel cada requisição pode cair numa instância diferente. Como as
+    falhas ficam no PostgreSQL, o bloqueio vale para todas."""
+    instancia_a = app.test_client()
+    for _ in range(5):
+        assert login(instancia_a, senha="errada").status_code == 401
+    instancia_b = create_app(config_teste()).test_client()  # "outra máquina"
+    assert login(instancia_b).status_code == 429
+
+
+def test_limitador_apaga_registros_antigos(app):
+    from app.db import get_db
+    from app.seguranca import limitador_login
+
+    with app.test_request_context():
+        con = get_db()
+        con.execute("INSERT INTO tentativas_falhas (tipo, ip, momento) VALUES ('login', '10.0.0.9', now() - interval '1 day')")
+        con.execute("INSERT INTO bloqueios (tipo, ip, bloqueado_ate) VALUES ('login', '10.0.0.8', now() - interval '1 hour')")
+        limitador_login.registrar_falha("10.0.0.1")
+        assert con.execute("SELECT COUNT(*) AS n FROM tentativas_falhas WHERE ip = '10.0.0.9'").fetchone()["n"] == 0
+        assert con.execute("SELECT COUNT(*) AS n FROM bloqueios").fetchone()["n"] == 0
+        assert limitador_login.segundos_restantes("10.0.0.8") == 0
+
+
+def test_login_certo_zera_contador(client, app):
+    for _ in range(4):
+        login(client, senha="errada")
+    assert login(client).status_code == 302
+    outro = app.test_client()  # mesmo IP, sem a sessão logada
+    for _ in range(4):  # contador zerado: mais 4 falhas ainda não bloqueiam
+        assert login(outro, senha="errada").status_code == 401

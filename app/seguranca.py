@@ -6,19 +6,19 @@ Reúne em um só lugar:
   * limite de tentativas (login e consulta pública de pedido);
   * validação dos dados enviados pelos formulários.
 
-A criptografia da comunicação (HTTPS/TLS) é feita pelo servidor com o
-certificado gerado por gerar_certificado.py (ver servidor.py).
+A criptografia da comunicação (HTTPS/TLS) é feita pela hospedagem
+(Vercel, com certificado válido) em produção, ou por servidor.py com o
+certificado gerado por gerar_certificado.py no desenvolvimento local.
 """
 
 import re
-import threading
-import time
 from datetime import date
 from functools import wraps
 from urllib.parse import urlsplit
 
 from flask import flash, redirect, request, session, url_for
 
+from .db import get_db
 from .horario import hoje
 
 # --------------------------------------------------------------------------
@@ -91,59 +91,81 @@ def destino_seguro(proximo: str | None) -> str | None:
 
 
 # --------------------------------------------------------------------------
-# Limite de tentativas (em memória)
+# Limite de tentativas (guardado no PostgreSQL)
 # --------------------------------------------------------------------------
 
 
 class LimitadorTentativas:
     """Bloqueia um IP depois de N falhas dentro de uma janela de tempo.
 
-    Fica em memória: reiniciar o servidor zera os contadores. Para um
-    servidor único e local isso é suficiente e evita complexidade.
+    As falhas ficam na tabela `tentativas_falhas` e os bloqueios na tabela
+    `bloqueios`. Na hospedagem serverless (Vercel) cada requisição pode ser
+    atendida por uma instância diferente, sem memória compartilhada; por isso
+    o contador precisa ficar no banco. Todas as contas de tempo usam o relógio
+    do banco (now()), igual para todas as instâncias.
+
+    Registros antigos são apagados sempre que uma falha nova é registrada,
+    então as tabelas não crescem sem limite.
     """
 
-    def __init__(self, max_falhas: int = 5, bloqueio_segundos: int = 300):
+    def __init__(self, tipo: str, max_falhas: int = 5, bloqueio_segundos: int = 300):
+        self.tipo = tipo
         self.max_falhas = max_falhas
         self.bloqueio_segundos = bloqueio_segundos
-        self._falhas: dict[str, list[float]] = {}
-        self._bloqueado_ate: dict[str, float] = {}
-        self._trava = threading.Lock()  # o servidor atende requisições em threads
 
     def segundos_restantes(self, ip: str) -> int:
         """Quanto tempo falta para desbloquear (0 = liberado)."""
-        with self._trava:
-            fim = self._bloqueado_ate.get(ip, 0)
-            restante = fim - time.monotonic()
-            if restante <= 0:
-                self._bloqueado_ate.pop(ip, None)
-                return 0
-            return int(restante) + 1
+        row = get_db().execute(
+            """SELECT CEIL(EXTRACT(EPOCH FROM bloqueado_ate - now()))::int AS restante
+               FROM bloqueios WHERE tipo = %s AND ip = %s AND bloqueado_ate > now()""",
+            (self.tipo, ip[:64]),
+        ).fetchone()
+        return max(row["restante"], 1) if row else 0
 
     def registrar_falha(self, ip: str) -> None:
-        agora = time.monotonic()
-        with self._trava:
-            # Só contam as falhas dentro da janela de tempo.
-            recentes = [t for t in self._falhas.get(ip, []) if agora - t < self.bloqueio_segundos]
-            recentes.append(agora)
-            if len(recentes) >= self.max_falhas:
-                self._bloqueado_ate[ip] = agora + self.bloqueio_segundos
-                recentes = []
-            self._falhas[ip] = recentes
+        ip = ip[:64]
+        con = get_db()
+        with con.transaction():
+            # Trava por (tipo, IP) até o fim da transação: duas falhas
+            # simultâneas do mesmo IP não "escapam" da contagem.
+            con.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{self.tipo}|{ip}",))
+            # Limpeza: falhas fora da janela e bloqueios vencidos (de todos os IPs).
+            con.execute(
+                "DELETE FROM tentativas_falhas WHERE tipo = %s AND momento < now() - %s * interval '1 second'",
+                (self.tipo, self.bloqueio_segundos),
+            )
+            con.execute("DELETE FROM bloqueios WHERE bloqueado_ate < now()")
+
+            con.execute("INSERT INTO tentativas_falhas (tipo, ip) VALUES (%s, %s)", (self.tipo, ip))
+            falhas = con.execute(
+                "SELECT COUNT(*) AS n FROM tentativas_falhas WHERE tipo = %s AND ip = %s",
+                (self.tipo, ip),
+            ).fetchone()["n"]
+            if falhas >= self.max_falhas:
+                con.execute(
+                    """INSERT INTO bloqueios (tipo, ip, bloqueado_ate)
+                       VALUES (%s, %s, now() + %s * interval '1 second')
+                       ON CONFLICT (tipo, ip) DO UPDATE SET bloqueado_ate = EXCLUDED.bloqueado_ate""",
+                    (self.tipo, ip, self.bloqueio_segundos),
+                )
+                # Zera o contador: depois do bloqueio, começa a contar de novo.
+                con.execute("DELETE FROM tentativas_falhas WHERE tipo = %s AND ip = %s", (self.tipo, ip))
 
     def registrar_sucesso(self, ip: str) -> None:
-        with self._trava:
-            self._falhas.pop(ip, None)
+        get_db().execute("DELETE FROM tentativas_falhas WHERE tipo = %s AND ip = %s", (self.tipo, ip[:64]))
 
     def limpar(self) -> None:
-        with self._trava:
-            self._falhas.clear()
-            self._bloqueado_ate.clear()
+        """Apaga todas as falhas e bloqueios deste tipo."""
+        con = get_db()
+        with con.transaction():
+            con.execute("DELETE FROM tentativas_falhas WHERE tipo = %s", (self.tipo,))
+            con.execute("DELETE FROM bloqueios WHERE tipo = %s", (self.tipo,))
 
 
 # 5 senhas erradas -> IP bloqueado por 5 minutos.
-limitador_login = LimitadorTentativas(max_falhas=5, bloqueio_segundos=300)
+limitador_login = LimitadorTentativas("login", max_falhas=5, bloqueio_segundos=300)
 # A consulta pública também é limitada para dificultar "chutar" telefones.
-limitador_consulta = LimitadorTentativas(max_falhas=10, bloqueio_segundos=300)
+limitador_consulta = LimitadorTentativas("consulta", max_falhas=10, bloqueio_segundos=300)
 
 
 # --------------------------------------------------------------------------
