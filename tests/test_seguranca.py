@@ -174,3 +174,12 @@ def test_sem_proxy_cabecalho_forjado_e_ignorado(app):
     for i in range(5):
         falhar_login(app, f"198.51.100.{i}")
     assert falhar_login(app, "198.51.100.99") == 429
+
+
+def test_arquivos_estaticos_em_public(client):
+    """CSS, JS e logo saem de public/static/ com as mesmas URLs de antes."""
+    for arquivo in ["css/estilo.css", "css/impressao.css", "js/app.js", "img/logo.png"]:
+        resp = client.get(f"/static/{arquivo}")
+        assert resp.status_code == 200, arquivo
+        resp.close()
+    assert "/static/css/estilo.css?v=" in client.get("/").get_data(as_text=True)

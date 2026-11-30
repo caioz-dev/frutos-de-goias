@@ -54,7 +54,11 @@ def create_app(config_extra: dict | None = None) -> Flask:
     # no ambiente (painel da hospedagem ou terminal) têm prioridade sobre ele.
     load_dotenv(PASTA_PROJETO / ".env")
 
-    app = Flask(__name__)
+    # Arquivos estáticos (CSS, JS, logo) ficam em public/static/. Na Vercel a
+    # pasta public/ é servida direto pela CDN, sem passar pelo Python; no PC
+    # (ou em outra hospedagem) o próprio Flask serve a mesma pasta. As URLs
+    # são iguais nos dois casos: /static/css/estilo.css etc.
+    app = Flask(__name__, static_folder=str(PASTA_PROJETO / "public" / "static"), static_url_path="/static")
 
     chave = os.environ.get("SECRET_KEY", "")
     app.config.update(
