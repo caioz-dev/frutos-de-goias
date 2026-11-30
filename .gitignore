@@ -4,9 +4,15 @@
 # Certificados TLS gerados localmente (contêm a chave privada)
 certs/
 
-# Banco de dados SQLite
+# Banco de dados SQLite da versão anterior (local)
 *.db
 instance/
+
+# Backups gerados por backup.py (contêm dados de clientes)
+backups/
+
+# Vercel CLI
+.vercel/
 
 # Python
 __pycache__/
