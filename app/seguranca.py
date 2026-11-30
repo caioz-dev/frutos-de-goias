@@ -16,7 +16,7 @@ from datetime import date
 from functools import wraps
 from urllib.parse import urlsplit
 
-from flask import flash, redirect, request, session, url_for
+from flask import current_app, flash, redirect, request, session, url_for
 
 from .db import get_db
 from .horario import hoje
@@ -53,6 +53,11 @@ def aplicar_cabecalhos(resposta):
     # Páginas da área do dono contêm dados de clientes: não guardar em cache.
     if request.path.startswith("/admin"):
         resposta.headers["Cache-Control"] = "no-store"
+    # HSTS: o navegador passa a usar SEMPRE https neste domínio por 1 ano,
+    # mesmo que alguém digite http://. Só em produção, onde o certificado é
+    # válido; com o certificado autoassinado local isso travaria o localhost.
+    if current_app.config.get("PRODUCAO"):
+        resposta.headers["Strict-Transport-Security"] = "max-age=31536000"
     return resposta
 
 

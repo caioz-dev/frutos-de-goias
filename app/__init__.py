@@ -1,7 +1,11 @@
 """Fábrica da aplicação Flask da sorveteria Frutos de Goiás.
 
-Aqui são ligadas as peças: configuração (.env), banco, proteção CSRF,
-cookies de sessão seguros, cabeçalhos de segurança e as rotas.
+Aqui são ligadas as peças: configuração (.env ou variáveis de ambiente da
+hospedagem), banco, proteção CSRF, cookies de sessão seguros, cabeçalhos de
+segurança, proxy confiável e as rotas.
+
+Nada aqui depende da Vercel: em outra hospedagem (Render, Railway,
+PythonAnywhere...) basta definir as mesmas variáveis de ambiente.
 """
 
 import os
@@ -12,6 +16,7 @@ import click
 from dotenv import load_dotenv
 from flask import Flask, render_template, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import generate_password_hash
 
 from . import db
@@ -25,14 +30,36 @@ csrf = CSRFProtect()
 STATUS = ["Novo", "Em separação", "Pronto", "Entregue", "Cancelado"]
 
 
+def em_producao() -> bool:
+    """AMBIENTE=producao liga as exigências de produção. Na Vercel a variável
+    VERCEL existe sempre, então lá isso vale mesmo se AMBIENTE for esquecida."""
+    return os.environ.get("AMBIENTE", "").strip().lower() == "producao" or bool(os.environ.get("VERCEL"))
+
+
+def proxies_confiaveis() -> int:
+    """Quantos proxies reversos confiáveis ficam na frente da aplicação.
+
+    Padrão: 1 na Vercel (o proxy dela sobrescreve o X-Forwarded-For com o IP
+    real do cliente, então o cliente não consegue falsificá-lo) e 0 nos
+    outros lugares (acesso direto, cabeçalhos de proxy são ignorados).
+    """
+    valor = os.environ.get("PROXY_CONFIAVEL", "1" if os.environ.get("VERCEL") else "0").strip()
+    if not valor.isdigit():
+        raise RuntimeError("PROXY_CONFIAVEL deve ser um número inteiro (0 = sem proxy, 1 = um proxy).")
+    return int(valor)
+
+
 def create_app(config_extra: dict | None = None) -> Flask:
-    # Lê o arquivo .env (SECRET_KEY etc.). Segredos ficam fora do código.
+    # Lê o arquivo .env (SECRET_KEY etc.), se existir. Variáveis já definidas
+    # no ambiente (painel da hospedagem ou terminal) têm prioridade sobre ele.
     load_dotenv(PASTA_PROJETO / ".env")
 
     app = Flask(__name__)
 
     chave = os.environ.get("SECRET_KEY", "")
     app.config.update(
+        PRODUCAO=em_producao(),
+        PROXY_CONFIAVEL=proxies_confiaveis(),
         SECRET_KEY=chave,
         # Endereço do PostgreSQL, ex.: postgresql://usuario:senha@host/banco?sslmode=require
         DATABASE_URL=os.environ.get("DATABASE_URL", ""),
@@ -63,6 +90,21 @@ def create_app(config_extra: dict | None = None) -> Flask:
             "DATABASE_URL não configurada. Informe o endereço do PostgreSQL no .env "
             "(ou nas variáveis de ambiente da hospedagem). Veja o README."
         )
+    if app.config["PRODUCAO"]:
+        # Em produção o modo debug fica SEMPRE desligado: ele permite executar
+        # código pelo navegador e mostra detalhes internos nos erros.
+        app.config["DEBUG"] = False
+        app.debug = False
+        if len(app.config["SECRET_KEY"]) < 32:
+            raise RuntimeError("Em produção a SECRET_KEY precisa ter pelo menos 32 caracteres.")
+
+    # Atrás de um proxy (Vercel, Render...), o IP do cliente chega no
+    # cabeçalho X-Forwarded-For. O ProxyFix só confia no número de proxies
+    # configurado, contando de trás para frente; com 0 o cabeçalho é ignorado
+    # e vale o IP da conexão. É esse IP que o limitador de tentativas usa.
+    proxies = app.config["PROXY_CONFIAVEL"]
+    if proxies:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
 
     db.init_app(app)
 
@@ -100,6 +142,14 @@ def registrar_erros(app: Flask) -> None:
     @app.errorhandler(413)
     def grande_demais(e):
         return render_template("erro.html", titulo="Envio muito grande", mensagem="Os dados enviados excedem o limite."), 413
+
+    @app.errorhandler(500)
+    def erro_interno(e):
+        # Página genérica: detalhes do erro ficam só no log do servidor.
+        return render_template(
+            "erro.html", titulo="Algo deu errado",
+            mensagem="Não foi possível concluir agora. Tente novamente em instantes.",
+        ), 500
 
 
 def registrar_filtros(app: Flask) -> None:

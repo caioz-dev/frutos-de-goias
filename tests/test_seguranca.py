@@ -123,3 +123,54 @@ def test_login_certo_zera_contador(client, app):
     outro = app.test_client()  # mesmo IP, sem a sessão logada
     for _ in range(4):  # contador zerado: mais 4 falhas ainda não bloqueiam
         assert login(outro, senha="errada").status_code == 401
+
+
+# ------------------------------------------------------------ produção e proxy
+
+def test_hsts_so_em_producao(client):
+    assert "Strict-Transport-Security" not in client.get("/").headers
+    prod = create_app(config_teste(PRODUCAO=True, SECRET_KEY="p" * 64))
+    hsts = prod.test_client().get("/").headers["Strict-Transport-Security"]
+    assert "max-age=31536000" in hsts
+
+
+def test_producao_desliga_debug_e_exige_chave_forte(app):
+    prod = create_app(config_teste(PRODUCAO=True, SECRET_KEY="p" * 64, DEBUG=True))
+    assert prod.debug is False and prod.config["DEBUG"] is False
+    try:
+        create_app(config_teste(PRODUCAO=True, SECRET_KEY="curta"))
+    except RuntimeError as e:
+        assert "32 caracteres" in str(e)
+    else:
+        raise AssertionError("deveria exigir SECRET_KEY forte em produção")
+
+
+def test_app_recusa_iniciar_sem_database_url(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "")
+    try:
+        create_app({"SECRET_KEY": "x" * 32})
+    except RuntimeError as e:
+        assert "DATABASE_URL" in str(e)
+    else:
+        raise AssertionError("deveria exigir DATABASE_URL")
+
+
+def falhar_login(app, ip_encaminhado: str, vezes: int = 1):
+    cliente = app.test_client()
+    cliente.environ_base["HTTP_X_FORWARDED_FOR"] = ip_encaminhado
+    return [login(cliente, senha="errada").status_code for _ in range(vezes)][-1]
+
+
+def test_com_proxy_confiavel_limitador_usa_ip_real(app):
+    """Atrás da Vercel (PROXY_CONFIAVEL=1) cada cliente tem o próprio contador."""
+    atras_do_proxy = create_app(config_teste(PROXY_CONFIAVEL=1))
+    falhar_login(atras_do_proxy, "203.0.113.5", vezes=5)
+    assert falhar_login(atras_do_proxy, "203.0.113.5") == 429   # bloqueado
+    assert falhar_login(atras_do_proxy, "203.0.113.6") == 401   # outro cliente segue livre
+
+
+def test_sem_proxy_cabecalho_forjado_e_ignorado(app):
+    """Sem proxy configurado, trocar o X-Forwarded-For não burla o bloqueio."""
+    for i in range(5):
+        falhar_login(app, f"198.51.100.{i}")
+    assert falhar_login(app, "198.51.100.99") == 429
