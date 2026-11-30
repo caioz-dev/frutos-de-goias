@@ -5,7 +5,7 @@ cookies de sessão seguros, cabeçalhos de segurança e as rotas.
 """
 
 import os
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import click
@@ -15,6 +15,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.security import generate_password_hash
 
 from . import db
+from .horario import agora, para_local
 from .seguranca import aplicar_cabecalhos
 
 PASTA_PROJETO = Path(__file__).resolve().parent.parent
@@ -33,7 +34,8 @@ def create_app(config_extra: dict | None = None) -> Flask:
     chave = os.environ.get("SECRET_KEY", "")
     app.config.update(
         SECRET_KEY=chave,
-        DATABASE=str(PASTA_PROJETO / os.environ.get("DATABASE", "instance/sorveteria.db")),
+        # Endereço do PostgreSQL, ex.: postgresql://usuario:senha@host/banco?sslmode=require
+        DATABASE_URL=os.environ.get("DATABASE_URL", ""),
         # ---- Cookie de sessão ----
         # Secure: o navegador só envia o cookie por HTTPS.
         # HttpOnly: JavaScript da página não consegue ler o cookie (protege contra XSS).
@@ -55,6 +57,11 @@ def create_app(config_extra: dict | None = None) -> Flask:
         raise RuntimeError(
             "SECRET_KEY não configurada. Copie .env.example para .env e gere uma chave com:\n"
             '  python -c "import secrets; print(secrets.token_hex(32))"'
+        )
+    if not app.config["DATABASE_URL"]:
+        raise RuntimeError(
+            "DATABASE_URL não configurada. Informe o endereço do PostgreSQL no .env "
+            "(ou nas variáveis de ambiente da hospedagem). Veja o README."
         )
 
     db.init_app(app)
@@ -105,13 +112,17 @@ def registrar_filtros(app: Flask) -> None:
         return url_for("static", filename=arquivo, v=versao)
 
     @app.template_filter("data_br")
-    def data_br(valor: str | None) -> str:
-        """'2026-11-25' -> '25/11/2026'; '2026-11-25 14:30:00' -> '25/11/2026 14:30'."""
+    def data_br(valor) -> str:
+        """date -> '25/11/2026'; datetime (timestamptz) -> '25/11/2026 14:30' no
+        horário de Brasília; texto ISO ('2026-11-25') -> '25/11/2026'."""
         if not valor:
             return ""
-        data, _, hora = valor.partition(" ")
-        a, m, d = data.split("-")
-        return f"{d}/{m}/{a}" + (f" {hora[:5]}" if hora else "")
+        if isinstance(valor, datetime):
+            return para_local(valor).strftime("%d/%m/%Y %H:%M")
+        if isinstance(valor, date):
+            return valor.strftime("%d/%m/%Y")
+        a, m, d = str(valor)[:10].split("-")
+        return f"{d}/{m}/{a}"
 
     @app.template_filter("telefone_br")
     def telefone_br(digitos: str) -> str:
@@ -128,6 +139,12 @@ def registrar_filtros(app: Flask) -> None:
 
 
 def registrar_comandos(app: Flask) -> None:
+    @app.cli.command("init-db")
+    def init_db():
+        """Cria as tabelas no banco de DATABASE_URL (não apaga nada)."""
+        db.criar_tabelas(db.get_db())
+        click.echo("Tabelas criadas/conferidas.")
+
     @app.cli.command("criar-admin")
     @click.option("--usuario", prompt="Usuário", help="Nome de usuário do dono.")
     @click.password_option("--senha", prompt="Senha", confirmation_prompt="Repita a senha")
@@ -139,17 +156,17 @@ def registrar_comandos(app: Flask) -> None:
         if len(senha) < 8:
             raise click.ClickException("A senha deve ter pelo menos 8 caracteres.")
         con = db.get_db()
+        db.criar_tabelas(con)  # garante as tabelas num banco novo (ex.: Neon)
         # Guarda apenas o HASH da senha (scrypt + salt), nunca a senha em si.
         senha_hash = generate_password_hash(senha)
-        existente = con.execute("SELECT id FROM usuarios WHERE usuario = ?", (usuario,)).fetchone()
+        existente = con.execute("SELECT id FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
         if existente:
-            con.execute("UPDATE usuarios SET senha_hash = ? WHERE id = ?", (senha_hash, existente["id"]))
+            con.execute("UPDATE usuarios SET senha_hash = %s WHERE id = %s", (senha_hash, existente["id"]))
             msg = f"Senha do usuário '{usuario}' redefinida."
         else:
             con.execute(
-                "INSERT INTO usuarios (usuario, senha_hash, criado_em) VALUES (?, ?, ?)",
-                (usuario, senha_hash, db.agora()),
+                "INSERT INTO usuarios (usuario, senha_hash, criado_em) VALUES (%s, %s, %s)",
+                (usuario, senha_hash, agora()),
             )
             msg = f"Usuário '{usuario}' criado."
-        con.commit()
         click.echo(msg)

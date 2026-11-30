@@ -5,8 +5,7 @@ from datetime import date
 import pytest
 from werkzeug.security import check_password_hash
 
-from app.db import get_db
-from conftest import ADMIN_SENHA, ADMIN_USUARIO, enviar_pedido, id_sabor, login, token_csrf
+from conftest import ADMIN_SENHA, ADMIN_USUARIO, consulta, enviar_pedido, id_sabor, login, token_csrf
 
 ROTAS_PROTEGIDAS_GET = [
     "/admin/",
@@ -32,8 +31,7 @@ def test_post_admin_bloqueado_sem_login(client, app):
     token = token_csrf(client, "/admin/login")
     resp = client.post("/admin/pedidos/1/status", data={"status": "Em separação", "csrf_token": token})
     assert resp.status_code == 302 and "/admin/login" in resp.headers["Location"]
-    with app.app_context():
-        assert get_db().execute("SELECT status FROM pedidos WHERE id = 1").fetchone()[0] == "Novo"
+    assert consulta(app, "SELECT status FROM pedidos WHERE id = 1")["status"] == "Novo"
 
 
 def test_login_com_senha_errada(client):
@@ -77,8 +75,7 @@ def test_login_nao_redireciona_para_site_externo(client):
 
 
 def test_senha_guardada_como_hash(app):
-    with app.app_context():
-        guardado = get_db().execute("SELECT senha_hash FROM usuarios").fetchone()[0]
+    guardado = consulta(app, "SELECT senha_hash FROM usuarios")["senha_hash"]
     assert ADMIN_SENHA not in guardado
     assert check_password_hash(guardado, ADMIN_SENHA)
 
@@ -87,8 +84,7 @@ def test_comando_criar_admin(app):
     runner = app.test_cli_runner()
     resultado = runner.invoke(args=["criar-admin", "--usuario", "maria", "--senha", "outra-senha-forte"])
     assert "criado" in resultado.output
-    with app.app_context():
-        row = get_db().execute("SELECT senha_hash FROM usuarios WHERE usuario = 'maria'").fetchone()
+    row = consulta(app, "SELECT senha_hash FROM usuarios WHERE usuario = 'maria'")
     assert check_password_hash(row["senha_hash"], "outra-senha-forte")
 
     curta = runner.invoke(args=["criar-admin", "--usuario", "joao", "--senha", "123"])
@@ -98,8 +94,7 @@ def test_comando_criar_admin(app):
 # ------------------------------------------------------------ pedidos
 
 def status_do_pedido(app, pedido_id=1):
-    with app.app_context():
-        return get_db().execute("SELECT status FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()[0]
+    return consulta(app, "SELECT status FROM pedidos WHERE id = %s", (pedido_id,))["status"]
 
 
 def mudar_status(client, novo, pedido_id=1):
@@ -205,8 +200,7 @@ def test_adicionar_e_editar_sabor(client, app):
 
     novo = id_sabor(app, "Baru com Doce de Leite")
     client.post(f"/admin/sabores/{novo}/editar", data={"nome": "Baru Cremoso", "categoria": "Especiais", "csrf_token": token})
-    with app.app_context():
-        row = get_db().execute("SELECT nome, categoria FROM sabores WHERE id = ?", (novo,)).fetchone()
+    row = consulta(app, "SELECT nome, categoria FROM sabores WHERE id = %s", (novo,))
     assert (row["nome"], row["categoria"]) == ("Baru Cremoso", "Especiais")
 
 

@@ -14,11 +14,14 @@ import sys
 from pathlib import Path
 
 from app import PASTA_PROJETO, create_app
+from app.db import criar_tabelas, get_db
 from gerar_certificado import ip_da_rede_local
 
 
 def main() -> None:
     app = create_app()
+    with app.app_context():
+        criar_tabelas(get_db())  # confere/cria as tabelas no PostgreSQL de DATABASE_URL
     cert = PASTA_PROJETO / os.environ.get("CERT_ARQUIVO", "certs/cert.pem")
     chave = PASTA_PROJETO / os.environ.get("CHAVE_ARQUIVO", "certs/key.pem")
     porta = int(os.environ.get("PORTA", "5000"))

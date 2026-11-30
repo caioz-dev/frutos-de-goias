@@ -19,6 +19,8 @@ from urllib.parse import urlsplit
 
 from flask import flash, redirect, request, session, url_for
 
+from .horario import hoje
+
 # --------------------------------------------------------------------------
 # Cabeçalhos de segurança
 # --------------------------------------------------------------------------
@@ -192,7 +194,7 @@ def validar_data_desejada(valor: str) -> tuple[str | None, str | None]:
         d = date.fromisoformat(valor)
     except ValueError:
         return None, "Data desejada inválida."
-    if d < date.today():
+    if d < hoje():  # "hoje" no horário de Brasília, não no do servidor
         return None, "A data desejada não pode estar no passado."
     return d.isoformat(), None
 

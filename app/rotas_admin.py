@@ -7,6 +7,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import STATUS
 from .db import agora, get_db
+from .horario import FUSO_NOME, hoje
 from .rotas_publicas import agrupar_por_categoria, carregar_sabores
 from .seguranca import (
     LIMITES, destino_seguro, limitador_login, login_obrigatorio, texto,
@@ -67,7 +68,7 @@ def login():
 
     usuario = texto(request.form.get("usuario"))[:40]
     senha = request.form.get("senha", "")[:200]
-    row = get_db().execute("SELECT id, usuario, senha_hash FROM usuarios WHERE usuario = ?", (usuario,)).fetchone()
+    row = get_db().execute("SELECT id, usuario, senha_hash FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
 
     # check_password_hash recalcula o hash da senha digitada com o mesmo salt
     # e compara em tempo constante.
@@ -123,18 +124,20 @@ def buscar_pedidos(filtros: dict):
     """Monta a consulta com os filtros. Os VALORES vão sempre como parâmetros."""
     condicoes, params = [], []
     if filtros["status"]:
-        condicoes.append("p.status = ?")
+        condicoes.append("p.status = %s")
         params.append(filtros["status"])
     if filtros["data_pedido"]:
-        condicoes.append("date(p.criado_em) = ?")
-        params.append(filtros["data_pedido"])
+        # Dia do pedido no horário de Brasília (o banco guarda o instante em UTC).
+        condicoes.append("(p.criado_em AT TIME ZONE %s)::date = %s")
+        params += [FUSO_NOME, date.fromisoformat(filtros["data_pedido"])]
     if filtros["data_retirada"]:
-        condicoes.append("p.data_desejada = ?")
-        params.append(filtros["data_retirada"])
+        condicoes.append("p.data_desejada = %s")
+        params.append(date.fromisoformat(filtros["data_retirada"]))
     if filtros["instituicao"]:
-        # Escapa % e _ para que sejam tratados como texto comum no LIKE.
+        # Escapa \, % e _ para que sejam tratados como texto comum no padrão.
+        # ILIKE = LIKE sem diferenciar maiúsculas (como o LIKE do SQLite fazia).
         termo = filtros["instituicao"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        condicoes.append("p.instituicao LIKE ? ESCAPE '\\'")
+        condicoes.append("p.instituicao ILIKE %s ESCAPE '\\'")
         params.append(f"%{termo}%")
     where = ("WHERE " + " AND ".join(condicoes)) if condicoes else ""
     return get_db().execute(
@@ -148,11 +151,11 @@ def buscar_pedidos(filtros: dict):
 
 
 def buscar_pedido(pedido_id: int):
-    pedido = get_db().execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    pedido = get_db().execute("SELECT * FROM pedidos WHERE id = %s", (pedido_id,)).fetchone()
     if pedido is None:
         abort(404)
     itens = get_db().execute(
-        "SELECT nome_sabor, quantidade FROM itens_pedido WHERE pedido_id = ? ORDER BY nome_sabor COLLATE NOCASE",
+        "SELECT nome_sabor, quantidade FROM itens_pedido WHERE pedido_id = %s ORDER BY lower(nome_sabor)",
         (pedido_id,),
     ).fetchall()
     return pedido, itens
@@ -170,7 +173,7 @@ def pedidos():
     return render_template(
         "admin/pedidos.html", pedidos=lista, filtros=filtros, status_lista=STATUS,
         filtros_ativos={k: v for k, v in filtros.items() if v},
-        contagem=contagem, hoje=date.today().isoformat(),
+        contagem=contagem, hoje=hoje().isoformat(),
     )
 
 
@@ -193,8 +196,7 @@ def mudar_status(pedido_id: int):
         flash(f"Não é possível mudar de \"{pedido['status']}\" para \"{novo}\".", "erro")
         return redirect(url_for("admin.pedido_detalhe", pedido_id=pedido_id))
     con = get_db()
-    with con:
-        con.execute("UPDATE pedidos SET status = ?, atualizado_em = ? WHERE id = ?", (novo, agora(), pedido_id))
+    con.execute("UPDATE pedidos SET status = %s, atualizado_em = %s WHERE id = %s", (novo, agora(), pedido_id))
     flash(f"Pedido nº {pedido_id} agora está \"{novo}\".", "ok")
     voltar = destino_seguro(request.form.get("voltar"))
     return redirect(voltar or url_for("admin.pedido_detalhe", pedido_id=pedido_id))
@@ -230,7 +232,8 @@ def validar_sabor(form, ignorar_id: int | None = None) -> tuple[dict, list[str]]
         erros.append(f"A categoria deve ter no máximo {LIMITES['categoria']} caracteres.")
     if dados["nome"]:
         repetido = get_db().execute(
-            "SELECT id FROM sabores WHERE nome = ? COLLATE NOCASE AND id IS NOT ?", (dados["nome"], ignorar_id)
+            "SELECT id FROM sabores WHERE lower(nome) = lower(%s) AND id IS DISTINCT FROM %s",
+            (dados["nome"], ignorar_id),
         ).fetchone()
         if repetido:
             erros.append(f"Já existe um sabor chamado \"{dados['nome']}\".")
@@ -264,9 +267,8 @@ def novo_sabor():
     if erros:
         return tela_sabores(request.form, erros), 400
     con = get_db()
-    with con:
-        con.execute("INSERT INTO sabores (nome, categoria, disponivel) VALUES (?, ?, 1)",
-                    (dados["nome"], dados["categoria"]))
+    con.execute("INSERT INTO sabores (nome, categoria, disponivel) VALUES (%s, %s, true)",
+                (dados["nome"], dados["categoria"]))
     flash(f"Sabor \"{dados['nome']}\" adicionado.", "ok")
     return redirect(url_for("admin.sabores"))
 
@@ -274,7 +276,7 @@ def novo_sabor():
 @bp.route("/sabores/<int:sabor_id>/editar", methods=["GET", "POST"])
 @login_obrigatorio
 def editar_sabor(sabor_id: int):
-    sabor = get_db().execute("SELECT * FROM sabores WHERE id = ?", (sabor_id,)).fetchone()
+    sabor = get_db().execute("SELECT * FROM sabores WHERE id = %s", (sabor_id,)).fetchone()
     if sabor is None:
         abort(404)
     if request.method == "GET":
@@ -285,9 +287,8 @@ def editar_sabor(sabor_id: int):
         return render_template("admin/sabor_editar.html", sabor=sabor, form=request.form,
                                categorias=categorias_existentes(), erros=erros), 400
     con = get_db()
-    with con:
-        con.execute("UPDATE sabores SET nome = ?, categoria = ? WHERE id = ?",
-                    (dados["nome"], dados["categoria"], sabor_id))
+    con.execute("UPDATE sabores SET nome = %s, categoria = %s WHERE id = %s",
+                (dados["nome"], dados["categoria"], sabor_id))
     flash(f"Sabor \"{dados['nome']}\" atualizado.", "ok")
     return redirect(url_for("admin.sabores") + f"#sabor-{sabor_id}")
 
@@ -295,12 +296,11 @@ def editar_sabor(sabor_id: int):
 @bp.post("/sabores/<int:sabor_id>/disponibilidade")
 @login_obrigatorio
 def alternar_disponibilidade(sabor_id: int):
-    sabor = get_db().execute("SELECT * FROM sabores WHERE id = ?", (sabor_id,)).fetchone()
+    sabor = get_db().execute("SELECT * FROM sabores WHERE id = %s", (sabor_id,)).fetchone()
     if sabor is None:
         abort(404)
-    novo = 0 if sabor["disponivel"] else 1
+    novo = not sabor["disponivel"]
     con = get_db()
-    with con:
-        con.execute("UPDATE sabores SET disponivel = ? WHERE id = ?", (novo, sabor_id))
+    con.execute("UPDATE sabores SET disponivel = %s WHERE id = %s", (novo, sabor_id))
     flash(f"\"{sabor['nome']}\" agora está {'disponível' if novo else 'indisponível'}.", "ok")
     return redirect(url_for("admin.sabores") + f"#sabor-{sabor_id}")

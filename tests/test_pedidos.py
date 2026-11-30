@@ -5,12 +5,11 @@ from datetime import date, timedelta
 import pytest
 
 from app.db import get_db
-from conftest import TELEFONE, enviar_pedido, id_sabor, token_csrf
+from conftest import TELEFONE, consulta, enviar_pedido, id_sabor, token_csrf
 
 
 def contar_pedidos(app) -> int:
-    with app.app_context():
-        return get_db().execute("SELECT COUNT(*) FROM pedidos").fetchone()[0]
+    return consulta(app, "SELECT COUNT(*) AS n FROM pedidos")["n"]
 
 
 def test_catalogo_mostra_sabores_e_indisponivel_esmaecido(client):
@@ -43,7 +42,7 @@ def test_criar_pedido_valido(client, app):
         itens = get_db().execute("SELECT nome_sabor, quantidade FROM itens_pedido ORDER BY nome_sabor").fetchall()
     assert pedido["status"] == "Novo"
     assert pedido["telefone"] == "62981234567"  # gravado só com dígitos
-    assert pedido["data_desejada"] == amanha
+    assert pedido["data_desejada"].isoformat() == amanha
     assert [(i["nome_sabor"], i["quantidade"]) for i in itens] == [("Açaí", 5), ("Pequi", 10)]
 
     html = client.get("/pedido/confirmacao").get_data(as_text=True)

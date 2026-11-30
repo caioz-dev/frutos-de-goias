@@ -2,9 +2,13 @@
 
 Uso:  python seed.py
 
-Pode ser executado mais de uma vez: sabores que já existem (mesmo nome)
-são ignorados, então nada é duplicado e as alterações feitas pelo dono
-na área administrativa são preservadas.
+Usa o banco da variável DATABASE_URL (do .env ou do terminal). Para popular
+o banco de produção no Neon a partir do PC, veja "Deploy na Vercel" no README.
+
+Pode ser executado mais de uma vez: sabores que já existem (mesmo nome, sem
+diferenciar maiúsculas) são ignorados pelo índice único do banco
+(ON CONFLICT DO NOTHING), então nada é duplicado e as alterações feitas
+pelo dono na área administrativa são preservadas.
 """
 
 SABORES = {
@@ -49,23 +53,26 @@ SABORES = {
 def popular(con) -> int:
     """Insere os sabores que ainda não existem. Retorna quantos foram inseridos."""
     inseridos = 0
-    for categoria, nomes in SABORES.items():
-        for nome in nomes:
-            cur = con.execute(
-                "INSERT OR IGNORE INTO sabores (nome, categoria, disponivel) VALUES (?, ?, 1)",
-                (nome, categoria),
-            )
-            inseridos += cur.rowcount
-    con.commit()
+    with con.transaction(), con.cursor() as cur:
+        for categoria, nomes in SABORES.items():
+            for nome in nomes:
+                cur.execute(
+                    "INSERT INTO sabores (nome, categoria, disponivel) VALUES (%s, %s, true) "
+                    "ON CONFLICT DO NOTHING",
+                    (nome, categoria),
+                )
+                inseridos += cur.rowcount
     return inseridos
 
 
 if __name__ == "__main__":
     from app import create_app
-    from app.db import get_db
+    from app.db import criar_tabelas, get_db
 
     app = create_app()
     with app.app_context():
-        n = popular(get_db())
-        total = get_db().execute("SELECT COUNT(*) FROM sabores").fetchone()[0]
+        con = get_db()
+        criar_tabelas(con)  # num banco novo (ex.: Neon recém-criado) cria as tabelas
+        n = popular(con)
+        total = con.execute("SELECT COUNT(*) AS n FROM sabores").fetchone()["n"]
     print(f"{n} sabores inseridos. Total no catálogo: {total}.")

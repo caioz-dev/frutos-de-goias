@@ -2,7 +2,7 @@
 
 Fluxo cliente -> servidor:
   1. GET  /                 o navegador pede o catálogo; o servidor lê os
-                            sabores no SQLite e devolve o HTML pronto.
+                            sabores no PostgreSQL e devolve o HTML pronto.
   2. GET  /pedido           formulário com sabores + campo de quantidade.
   3. POST /pedido           o navegador envia o formulário (com token CSRF);
                             o servidor valida TUDO e grava o pedido.
@@ -11,6 +11,7 @@ Fluxo cliente -> servidor:
 """
 
 import unicodedata
+from datetime import date
 
 from flask import Blueprint, redirect, render_template, request, session, url_for
 
@@ -53,7 +54,7 @@ def agrupar_por_categoria(sabores) -> list[tuple[str, list]]:
 
 def buscar_itens(pedido_id: int):
     return get_db().execute(
-        "SELECT nome_sabor, quantidade FROM itens_pedido WHERE pedido_id = ? ORDER BY id",
+        "SELECT nome_sabor, quantidade FROM itens_pedido WHERE pedido_id = %s ORDER BY id",
         (pedido_id,),
     ).fetchall()
 
@@ -86,17 +87,22 @@ def fazer_pedido():
 
     con = get_db()
     momento = agora()
-    with con:  # transação: grava pedido e itens juntos, ou nada
-        cur = con.execute(
+    data_desejada = date.fromisoformat(dados["data_desejada"]) if dados["data_desejada"] else None
+    # Transação: grava o pedido e todos os itens juntos. Se qualquer INSERT
+    # falhar, o PostgreSQL desfaz tudo (ROLLBACK) e nenhum pedido "pela metade"
+    # fica gravado.
+    with con.transaction(), con.cursor() as cur:
+        cur.execute(
             """INSERT INTO pedidos (nome_responsavel, instituicao, telefone, data_desejada,
                                     observacoes, status, criado_em, atualizado_em)
-               VALUES (?, ?, ?, ?, ?, 'Novo', ?, ?)""",
+               VALUES (%s, %s, %s, %s, %s, 'Novo', %s, %s)
+               RETURNING id""",
             (dados["nome_responsavel"], dados["instituicao"], dados["telefone"],
-             dados["data_desejada"], dados["observacoes"], momento, momento),
+             data_desejada, dados["observacoes"], momento, momento),
         )
-        pedido_id = cur.lastrowid
-        con.executemany(
-            "INSERT INTO itens_pedido (pedido_id, sabor_id, nome_sabor, quantidade) VALUES (?, ?, ?, ?)",
+        pedido_id = cur.fetchone()["id"]
+        cur.executemany(
+            "INSERT INTO itens_pedido (pedido_id, sabor_id, nome_sabor, quantidade) VALUES (%s, %s, %s, %s)",
             [(pedido_id, i["sabor_id"], i["nome_sabor"], i["quantidade"]) for i in dados["itens"]],
         )
 
@@ -111,7 +117,7 @@ def confirmacao():
     pedido_id = session.get("ultimo_pedido")
     pedido = None
     if pedido_id is not None:
-        pedido = get_db().execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+        pedido = get_db().execute("SELECT * FROM pedidos WHERE id = %s", (pedido_id,)).fetchone()
     if pedido is None:
         return redirect(url_for("publico.catalogo"))
     itens = buscar_itens(pedido_id)
@@ -141,7 +147,7 @@ def consultar():
     pedido = None
     if numero.isdigit() and len(numero) <= 9 and telefone:
         pedido = get_db().execute(
-            "SELECT id, status, criado_em, data_desejada, atualizado_em FROM pedidos WHERE id = ? AND telefone = ?",
+            "SELECT id, status, criado_em, data_desejada, atualizado_em FROM pedidos WHERE id = %s AND telefone = %s",
             (int(numero), telefone),
         ).fetchone()
 
