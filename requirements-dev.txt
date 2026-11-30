@@ -1,0 +1,4 @@
+# Dependências só para desenvolvimento no PC (testes e certificado HTTPS local).
+-r requirements.txt
+cryptography==50.0.2
+pytest==9.2.0

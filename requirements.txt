@@ -1,5 +1,8 @@
+# Dependências da aplicação (instaladas também pela Vercel no deploy).
 Flask==3.1.3
 Flask-WTF==1.3.0
 python-dotenv==1.2.4
-cryptography==50.0.2
-pytest==9.2.0
+# Driver do PostgreSQL (versão 3). O extra [binary] já traz a libpq compilada.
+psycopg[binary]==3.3.9
+# Base de fusos horários (o Windows não tem uma; usada para America/Sao_Paulo).
+tzdata==2026.6
