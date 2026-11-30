@@ -2,15 +2,18 @@
 
 ## 1. Visão geral
 
-O sistema segue o modelo **cliente-servidor** clássico da web:
+O sistema segue o modelo **cliente-servidor** clássico da web. Ele roda de duas formas com o
+mesmo código: **localmente**, no PC da sorveteria (versão do Projeto Integrador, descrita
+primeiro), e **em produção na internet**, na Vercel com banco no Neon (seção 1.1).
 
 - **Cliente:** o navegador (celular ou PC) do comprador ou do dono. Ele só exibe páginas HTML e
   envia formulários. Nenhuma regra de negócio depende do navegador.
 - **Servidor:** uma aplicação Python/Flask que recebe as requisições HTTP **dentro de um túnel
-  TLS (HTTPS)**, valida os dados, consulta e grava no banco SQLite e devolve o HTML pronto
+  TLS (HTTPS)**, valida os dados, consulta e grava no banco PostgreSQL e devolve o HTML pronto
   (renderização no servidor com Jinja2).
-- **Banco de dados:** um arquivo SQLite acessado pelo módulo `sqlite3`, sempre com consultas
-  parametrizadas.
+- **Banco de dados:** PostgreSQL acessado pelo driver `psycopg` 3, sempre com consultas
+  parametrizadas. A versão entregue no Projeto Integrador (tag `v1-entrega-pi`) usava um arquivo
+  SQLite; a troca foi necessária porque hospedagens serverless não têm disco gravável persistente.
 
 ```mermaid
 flowchart LR
@@ -28,7 +31,7 @@ flowchart LR
             ADM["rotas_admin.py<br/>pedidos · status · impressão · sabores"]
             TPL["templates Jinja2<br/>+ static (CSS/JS)"]
         end
-        DB[("SQLite<br/>sorveteria.db")]
+        DB[("PostgreSQL<br/>(instalado no PC)")]
     end
 
     C1 -- "HTTPS (criptografado)" --> TLS
@@ -39,45 +42,130 @@ flowchart LR
     PUB & ADM --> TPL
 ```
 
+### 1.1 Versão em produção: Vercel + Neon
+
+A mesma aplicação roda publicada na internet (branch `producao`). O código das rotas, da
+validação e da segurança é o mesmo; mudam só a hospedagem e o banco:
+
+```mermaid
+flowchart LR
+    subgraph Clientes["Clientes (qualquer rede)"]
+        C1["📱 Celular<br/>empresa / escola"]
+        C2["💻 PC / celular do dono"]
+    end
+
+    subgraph Vercel["Vercel"]
+        EDGE["Borda / CDN da Vercel<br/>TLS com certificado válido<br/>sobrescreve X-Forwarded-For"]
+        PUBLIC["public/static<br/>CSS · JS · logo"]
+        subgraph Funcao["Função Python (serverless)"]
+            PF["ProxyFix<br/>(confia em 1 proxy)"]
+            FL["Aplicação Flask<br/>wsgi.py → create_app()"]
+        end
+    end
+
+    subgraph Neon["Neon (PostgreSQL gerenciado)"]
+        POOL["PgBouncer<br/>(URL -pooler)"]
+        PG[("PostgreSQL<br/>sabores · pedidos · itens<br/>usuarios · tentativas_falhas · bloqueios")]
+    end
+
+    C1 & C2 -- "HTTPS" --> EDGE
+    EDGE -- "/static/*" --> PUBLIC
+    EDGE -- "demais rotas" --> PF --> FL
+    FL -- "TLS (sslmode=require)<br/>SQL parametrizado" --> POOL --> PG
+```
+
+| Aspecto | Versão local (PC da sorveteria) | Produção (Vercel + Neon) |
+|---|---|---|
+| Ponto de entrada | `servidor.py` (Werkzeug + `ssl`) | `wsgi.py` (`app = create_app()`), detectado pela Vercel |
+| HTTPS | certificado autoassinado, TLS 1.2+ | certificado válido gerenciado pela Vercel + cabeçalho HSTS |
+| Banco | PostgreSQL instalado no PC | Neon, pela URL *pooled* (PgBouncer) |
+| Conexão | uma por requisição | uma por requisição (a função não guarda estado; o pool fica no Neon) |
+| Estáticos | servidos pelo Flask a partir de `public/static` | servidos pela CDN da Vercel a partir de `public/static`, sem passar pelo Python |
+| Configuração | arquivo `.env` | variáveis de ambiente no painel da Vercel |
+| IP do cliente | IP da conexão | `X-Forwarded-For` escrito pela Vercel, lido pelo `ProxyFix` |
+| Limite de tentativas | no PostgreSQL | no PostgreSQL (instâncias não compartilham memória) |
+
+**Por que conexão por requisição.** Na Vercel cada requisição é atendida por uma função que pode
+ser criada e destruída a qualquer momento, e várias podem rodar ao mesmo tempo. Um pool de
+conexões dentro da função não sobreviveria entre requisições e ainda poderia deixar conexões
+penduradas no banco. Por isso `get_db()` abre a conexão na primeira consulta e o `teardown`
+fecha ao fim da requisição. Quem reaproveita conexões é o **PgBouncer do Neon** (host com
+`-pooler`). Como o PgBouncer em modo transação não suporta *prepared statements* no servidor, a
+conexão é aberta com `prepare_threshold=None`.
+
+**Transações.** A conexão usa `autocommit`: cada comando avulso (ex.: mudar status) é gravado na
+hora. Operações com vários comandos usam `with con.transaction():`, que faz `BEGIN ... COMMIT`, ou
+`ROLLBACK` se algo falhar. É o caso do pedido: o `INSERT` em `pedidos` (com `RETURNING id`) e os
+`INSERT` dos itens ficam numa transação só.
+
+**Datas e fuso.** `criado_em`/`atualizado_em` são `timestamptz` (instante exato) e
+`data_desejada` é `date`. O servidor da Vercel roda em UTC; `app/horario.py` converte para o
+horário de Brasília ao exibir, ao calcular "hoje" (data desejada não pode estar no passado, atalho
+"Novos de hoje") e no filtro por data do pedido (`criado_em AT TIME ZONE 'America/Sao_Paulo'`).
+
+**Comandos de administração.** As tabelas são criadas por `flask init-db`, `seed.py` ou
+`flask criar-admin` (todos idempotentes), rodados do PC com `DATABASE_URL` apontando para o
+Neon. A aplicação publicada não cria tabelas ao iniciar, para não pagar esse custo a cada
+"partida a frio" da função.
+
+**Portabilidade.** O único arquivo pensado para a Vercel é a pasta `public/` (que outras
+hospedagens também servem via Flask). `wsgi.py` é o nome padrão de WSGI em Render, Railway e
+PythonAnywhere, e toda a configuração vem de variáveis de ambiente.
+
 ### Camadas e módulos
 
 | Módulo | Responsabilidade |
 |---|---|
-| `servidor.py` | Cria o contexto TLS (`ssl.SSLContext`, mínimo TLS 1.2), carrega o certificado e inicia o servidor em `0.0.0.0` |
+| `wsgi.py` | Ponto de entrada em produção: `app = create_app()` (Vercel, gunicorn, PythonAnywhere) |
+| `servidor.py` | Desenvolvimento local: cria o contexto TLS (`ssl.SSLContext`, mínimo TLS 1.2), carrega o certificado e inicia o servidor em `0.0.0.0` |
 | `gerar_certificado.py` | Gera chave RSA 2048 e certificado X.509 autoassinado (SHA-256) com SAN para `localhost`, `127.0.0.1` e IP da rede |
-| `app/__init__.py` | Fábrica da aplicação: lê o `.env`, configura cookies e CSRF, registra rotas, erros e o comando `flask criar-admin` |
-| `app/seguranca.py` | Cabeçalhos HTTP de segurança, decorador `login_obrigatorio`, limitador de tentativas, validação das entradas |
+| `app/__init__.py` | Fábrica da aplicação: lê a configuração (variáveis de ambiente ou `.env`), aplica as exigências de produção, `ProxyFix`, cookies e CSRF, registra rotas, erros e os comandos `flask init-db` e `flask criar-admin` |
+| `app/seguranca.py` | Cabeçalhos HTTP de segurança (HSTS em produção), decorador `login_obrigatorio`, limitador de tentativas no banco, validação das entradas |
 | `app/rotas_publicas.py` | Rotas abertas ao público |
 | `app/rotas_admin.py` | Rotas da área do dono (exigem login) |
-| `app/db.py` + `schema.sql` | Conexão por requisição e criação das tabelas |
-| `seed.py` | Carga inicial dos sabores |
+| `app/db.py` + `schema.sql` | Conexão PostgreSQL por requisição e criação das tabelas |
+| `app/horario.py` | Data/hora no fuso de Brasília (o servidor na nuvem roda em UTC) |
+| `seed.py` | Carga inicial dos sabores (`ON CONFLICT DO NOTHING`: não duplica) |
+| `backup.py` | Exporta sabores, pedidos e itens em CSV e restaura num banco vazio |
+| `public/static/` | CSS, JS e logo (CDN da Vercel em produção; Flask no PC) |
 
 ### Modelo de dados
 
 ```mermaid
 erDiagram
     USUARIOS {
-        int id PK
+        int id PK "identity"
         text usuario UK
         text senha_hash "hash scrypt, nunca a senha"
-        text criado_em
+        timestamptz criado_em
     }
     SABORES {
-        int id PK
-        text nome UK
+        int id PK "identity"
+        text nome UK "único sem diferenciar maiúsculas: lower(nome)"
         text categoria
-        int disponivel "0 ou 1"
+        boolean disponivel
     }
     PEDIDOS {
-        int id PK "número do pedido"
+        int id PK "número do pedido (identity)"
         text nome_responsavel
         text instituicao
-        text telefone "só dígitos"
-        text data_desejada "opcional"
+        text telefone "só dígitos, CHECK 10 ou 11"
+        date data_desejada "opcional"
         text observacoes
         text status "Novo, Em separação, Pronto, Entregue, Cancelado"
-        text criado_em
-        text atualizado_em
+        timestamptz criado_em
+        timestamptz atualizado_em
+    }
+    TENTATIVAS_FALHAS {
+        bigint id PK
+        text tipo "login ou consulta"
+        text ip
+        timestamptz momento
+    }
+    BLOQUEIOS {
+        text tipo PK
+        text ip PK
+        timestamptz bloqueado_ate
     }
     ITENS_PEDIDO {
         int id PK
@@ -92,6 +180,9 @@ erDiagram
 
 O nome do sabor é **copiado** para `itens_pedido`. Assim, se o dono renomear um sabor depois, os
 pedidos antigos e as impressões continuam mostrando o nome original.
+
+`TENTATIVAS_FALHAS` e `BLOQUEIOS` não se ligam às outras tabelas: guardam o estado do limitador
+de tentativas (seção 4.6).
 
 ---
 
@@ -156,7 +247,7 @@ sequenceDiagram
     autonumber
     actor Cliente as Cliente (navegador)
     participant S as Servidor Flask (HTTPS)
-    participant DB as SQLite
+    participant DB as PostgreSQL
     actor Dono as Dono (navegador)
 
     Note over Cliente,S: Handshake TLS: o servidor apresenta o certificado,<br/>as chaves de sessão são negociadas e daí em diante tudo trafega cifrado.
@@ -190,7 +281,7 @@ sequenceDiagram
     S->>DB: UPDATE status
 
     Cliente->>S: POST /consultar (número + telefone)
-    S->>DB: SELECT ... WHERE id = ? AND telefone = ?
+    S->>DB: SELECT ... WHERE id = %s AND telefone = %s
     S-->>Cliente: Status atual do pedido
 ```
 
@@ -202,12 +293,12 @@ A tabela resume os mecanismos. Cada um é detalhado em seguida.
 
 | # | Mecanismo | Ameaça combatida | Onde está |
 |---|---|---|---|
-| 1 | HTTPS/TLS 1.2+ | Espionagem e alteração dos dados na rede (Wi-Fi) | `servidor.py`, `gerar_certificado.py` |
-| 2 | Segredos no `.env` | Vazamento de chaves pelo código-fonte | `.env`, `app/__init__.py` |
+| 1 | HTTPS/TLS 1.2+ e HSTS | Espionagem e alteração dos dados na rede | Vercel (produção); `servidor.py`, `gerar_certificado.py` (PC) |
+| 2 | Segredos em variáveis de ambiente | Vazamento de chaves pelo código-fonte | painel da Vercel / `.env`, `app/__init__.py` |
 | 3 | Senha com hash | Vazamento do banco expor senhas | `rotas_admin.py`, comando `criar-admin` |
 | 4 | Sessão com cookie seguro | Roubo de sessão, CSRF | `app/__init__.py` |
 | 5 | Proteção CSRF | Site externo enviar formulários em nome do usuário | Flask-WTF, todos os formulários |
-| 6 | Limite de tentativas | Adivinhação de senha (força bruta) | `seguranca.py`, `rotas_admin.py`, `rotas_publicas.py` |
+| 6 | Limite de tentativas (no banco, por IP real) | Adivinhação de senha (força bruta) | `seguranca.py`, `ProxyFix` em `app/__init__.py`, rotas |
 | 7 | Validação no servidor | Dados inválidos ou manipulados | `seguranca.py`, rotas |
 | 8 | SQL parametrizado | Injeção de SQL | todas as consultas |
 | 9 | Escape automático de HTML + CSP | XSS (injeção de scripts) | Jinja2, `seguranca.py` |
@@ -234,19 +325,32 @@ sessão. Com TLS, os dados são cifrados entre o navegador e o servidor.
   de chaves com sigilo futuro (ECDHE). O conteúdo segue cifrado com algoritmos autenticados, como
   AES-GCM ou ChaCha20-Poly1305, escolhidos pela biblioteca OpenSSL.
 
-**Limitação, documentada de propósito:** o certificado é **autoassinado**, então o navegador não
-consegue verificar a *identidade* do servidor e mostra um aviso. A *criptografia* funciona
-normalmente. Em produção, o certificado seria emitido por uma autoridade (ex.: Let's Encrypt).
-Pelo mesmo motivo, **não** enviamos o cabeçalho HSTS: com certificado autoassinado, ele poderia
-travar o acesso ao `localhost` no navegador.
+**Limitação da versão local, documentada de propósito:** o certificado é **autoassinado**, então
+o navegador não consegue verificar a *identidade* do servidor e mostra um aviso. A *criptografia*
+funciona normalmente. Pelo mesmo motivo, no PC **não** enviamos o cabeçalho HSTS: com certificado
+autoassinado, ele poderia travar o acesso ao `localhost` no navegador.
+
+**Em produção (Vercel):** o TLS termina na borda da Vercel, com certificado válido emitido e
+renovado automaticamente; não há aviso no navegador. Como agora a identidade do servidor é
+verificável, a aplicação envia **`Strict-Transport-Security: max-age=31536000`** (só quando
+`AMBIENTE=producao` ou rodando na Vercel): por um ano o navegador passa a usar sempre `https://`
+nesse domínio, mesmo se alguém digitar `http://`, o que impede ataques de rebaixamento para HTTP.
+`includeSubDomains` foi deixado de fora de propósito, para não afetar outros subdomínios caso a
+sorveteria passe a usar um domínio próprio. A conexão entre a função e o Neon também é cifrada
+(`sslmode=require` na URL).
 
 ### 4.2 Segredos fora do código (`.env`)
 
 A `SECRET_KEY` assina o cookie de sessão e os tokens CSRF. Quem a conhece consegue forjar uma
-sessão de dono. Por isso ela fica no arquivo `.env`, carregado com **python-dotenv**, e esse
-arquivo está no `.gitignore`. O repositório contém só o `.env.example`. A aplicação **se recusa a
-iniciar** sem uma chave própria, inclusive se o valor de exemplo não for trocado. A pasta `certs/`
-(que contém a chave privada TLS) e o banco `*.db` também ficam fora do git.
+sessão de dono. A `DATABASE_URL` contém a senha do banco. Por isso as duas ficam fora do código:
+no PC, no arquivo `.env` (carregado com **python-dotenv** e listado no `.gitignore`); na Vercel,
+nas **variáveis de ambiente** do painel do projeto, que têm prioridade sobre o `.env`. O
+repositório contém só o `.env.example`.
+
+A aplicação **se recusa a iniciar** sem `SECRET_KEY` própria (inclusive se o valor de exemplo não
+for trocado) e sem `DATABASE_URL`. Em produção, exige também uma `SECRET_KEY` de pelo menos 32
+caracteres e força `DEBUG=False`. A pasta `certs/` (chave privada TLS), os backups em CSV e os
+bancos `*.db` antigos também ficam fora do git.
 
 ### 4.3 Senhas guardadas apenas como hash
 
@@ -284,17 +388,36 @@ token, com token falso e com token de outra sessão.
 
 ### 4.6 Limite de tentativas
 
-`LimitadorTentativas` (em `seguranca.py`) guarda em memória, por endereço IP, os horários das
-falhas recentes:
+`LimitadorTentativas` (em `seguranca.py`) guarda **no PostgreSQL**, por endereço IP, as falhas
+recentes (tabela `tentativas_falhas`) e os bloqueios ativos (tabela `bloqueios`):
 
 - **Login:** 5 falhas em 5 minutos bloqueiam o IP por **5 minutos** (HTTP 429). Durante o bloqueio,
   até a senha correta é recusada. Um login bem-sucedido zera o contador.
 - **Consulta pública de pedido:** 10 falhas bloqueiam por 5 minutos. Isso dificulta "chutar"
   telefones para descobrir o status de pedidos alheios.
 
-Os contadores usam um `threading.Lock`, porque o servidor atende requisições em várias threads.
-Como ficam em memória, reiniciar o servidor zera tudo. Para um único servidor local isso é
-suficiente e evita dependências extras.
+**Por que no banco e não em memória.** Na versão do Projeto Integrador os contadores ficavam
+num dicionário em memória. Na Vercel isso não funciona: cada requisição pode ser atendida por uma
+instância diferente da função, e elas não compartilham memória; um atacante teria um contador novo
+a cada instância. Com o banco, todas enxergam o mesmo estado. Detalhes:
+
+- Todas as contas de tempo usam o relógio do banco (`now()`), igual para todas as instâncias.
+- Cada falha é registrada numa transação com `pg_advisory_xact_lock` por tipo + IP, para que duas
+  tentativas simultâneas do mesmo IP não escapem da contagem.
+- **Limpeza:** a cada falha registrada, apagam-se as falhas fora da janela de 5 minutos e os
+  bloqueios vencidos. As tabelas ficam sempre pequenas.
+
+**IP real atrás do proxy.** Na Vercel a conexão chega à aplicação vinda do proxy da própria
+Vercel; o IP do cliente vem no cabeçalho `X-Forwarded-For`. Confiar cegamente nesse cabeçalho
+seria perigoso: qualquer cliente pode enviá-lo com um IP inventado e fugir do bloqueio. Por isso:
+
+- O `ProxyFix` do Werkzeug é configurado com `PROXY_CONFIAVEL` = número de proxies confiáveis.
+  Ele lê o `X-Forwarded-For` **de trás para frente** e só aceita a quantidade de saltos
+  configurada.
+- Na Vercel o padrão é **1**: a documentação da Vercel garante que ela **sobrescreve** o
+  `X-Forwarded-For` com o IP público do cliente e não repassa valores enviados por ele.
+- Fora da Vercel o padrão é **0**: o cabeçalho é ignorado e vale o IP da conexão. Há testes para
+  os dois casos (cada IP real com seu contador; cabeçalho forjado sem efeito).
 
 ### 4.7 Validação no servidor
 
@@ -318,9 +441,10 @@ alterar a página ou enviar requisições direto. **Toda** validação é refeit
 
 ### 4.8 Consultas SQL parametrizadas
 
-Todas as consultas usam marcadores `?` e passam os valores separadamente para o `sqlite3`. O texto
-do usuário **nunca** é concatenado no SQL, então um valor como `' OR 1=1; DROP TABLE pedidos; --`
-é tratado só como texto. O filtro por instituição usa `LIKE ? ESCAPE '\'` e escapa `%` e `_`.
+Todas as consultas usam marcadores `%s` e passam os valores separadamente para o `psycopg`, que
+os envia ao PostgreSQL fora do texto do comando. O texto do usuário **nunca** é concatenado no
+SQL, então um valor como `' OR 1=1; DROP TABLE pedidos; --` é tratado só como texto. O filtro por
+instituição usa `ILIKE %s ESCAPE '\'` e escapa `\`, `%` e `_`.
 Há um teste que envia esse ataque e confere que a tabela continua intacta.
 
 ### 4.9 XSS: escape automático e Content-Security-Policy
@@ -352,16 +476,22 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
   número na URL não mostra o pedido de outra pessoa.
 - A **consulta pública** exige número **e** telefone, mostra apenas status, datas e itens, e
   responde com a mesma mensagem genérica quando o número não existe ou o telefone não confere.
-- O servidor roda com `debug=False`. O modo debug do Flask permite executar código pelo navegador
-  e nunca deve ficar ativo numa rede compartilhada.
+- O servidor roda com `debug=False` (no PC, em `servidor.py`; em produção, forçado pela fábrica
+  da aplicação). O modo debug do Flask permite executar código pelo navegador e nunca deve ficar
+  ativo numa rede compartilhada. Erros inesperados mostram uma página genérica, sem detalhes
+  internos.
 
 ### 4.12 Limitações conhecidas (fora do escopo)
 
-- Certificado autoassinado (ver 4.1).
-- Limitador de tentativas em memória: zera ao reiniciar e considera o IP. Se todos acessarem por
-  trás do mesmo roteador com NAT, eles compartilham o contador.
-- O servidor embutido do Werkzeug atende bem a demonstração local e o volume de uma sorveteria.
-  Numa hospedagem pública, o recomendado seria um servidor WSGI (ex.: Waitress) atrás de um proxy
-  reverso com certificado válido.
+- Versão local: certificado autoassinado (ver 4.1).
+- O limitador considera o IP. Se várias pessoas acessarem por trás do mesmo roteador com NAT (ex.:
+  Wi-Fi de uma escola), elas compartilham o contador.
+- Os arquivos de `public/static` são servidos pela CDN da Vercel e não recebem os cabeçalhos de
+  `aplicar_cabecalhos` (só CSS, JS e imagem, sem dados de clientes; HSTS vale para o domínio a
+  partir de qualquer página HTML).
+- Plano gratuito do Neon: o banco "dorme" após alguns minutos sem uso, e a primeira requisição
+  seguinte demora cerca de 1 segundo a mais.
+- O servidor embutido do Werkzeug (`servidor.py`) é só para o PC. Em produção quem atende é a
+  função da Vercel (ou gunicorn, em outra hospedagem).
 - Não há registro (log) de auditoria de quem mudou cada status. Como só os donos acessam, isso
   foi considerado complexidade desnecessária para esta versão.

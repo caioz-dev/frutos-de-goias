@@ -17,51 +17,65 @@ Não há pagamento online.
 A arquitetura, as rotas, o fluxo do pedido e os mecanismos de segurança estão em
 [docs/arquitetura.md](docs/arquitetura.md).
 
+> **Versões.** A versão entregue no Projeto Integrador (servidor no PC da sorveteria, banco
+> SQLite) está preservada na branch `main` e na tag `v1-entrega-pi`. A branch `producao` é a
+> versão publicada na internet: **Vercel** (hospedagem) + **Neon** (PostgreSQL). Ela continua
+> rodando no PC para desenvolvimento, com o mesmo passo a passo de antes.
+
 ---
 
 ## Tecnologias
 
 | Camada | Tecnologia |
 |---|---|
-| Servidor | Python 3.11+ com Flask (templates Jinja2) |
-| Banco de dados | SQLite pelo módulo `sqlite3` da biblioteca padrão (sem ORM) |
+| Servidor | Python 3.12+ com Flask (templates Jinja2) |
+| Banco de dados | PostgreSQL pelo driver `psycopg` 3 (sem ORM). Produção no Neon; desenvolvimento no Postgres do PC |
 | Interface | HTML + CSS responsivo (mobile first), JavaScript mínimo |
-| Segurança | TLS (`ssl` + certificado gerado com `cryptography`), Flask-WTF (CSRF), `werkzeug.security` (hash de senha) |
-| Configuração | `python-dotenv` (arquivo `.env`) |
-| Testes | pytest |
+| Segurança | TLS (Vercel em produção; `ssl` + certificado gerado com `cryptography` no PC), Flask-WTF (CSRF), `werkzeug.security` (hash de senha) |
+| Hospedagem | Vercel (plano Hobby), ponto de entrada `wsgi.py`. Portável para Render, Railway ou PythonAnywhere |
+| Configuração | variáveis de ambiente (painel da hospedagem) ou arquivo `.env` no PC (`python-dotenv`) |
+| Testes | pytest, contra um banco PostgreSQL de teste |
 
 ## Estrutura
 
 ```
 frutos-de-goias/
 ├── app/
-│   ├── __init__.py         # fábrica da aplicação, configuração, comando criar-admin
-│   ├── db.py               # conexão SQLite
+│   ├── __init__.py         # fábrica da aplicação, configuração por ambiente, comandos flask
+│   ├── db.py               # conexão PostgreSQL (uma por requisição)
+│   ├── horario.py          # data/hora no fuso de Brasília
 │   ├── schema.sql          # tabelas
 │   ├── seguranca.py        # cabeçalhos, login obrigatório, limite de tentativas, validação
 │   ├── rotas_publicas.py   # catálogo, pedido, consulta
 │   ├── rotas_admin.py      # login, pedidos, status, impressão, sabores
-│   ├── templates/          # páginas HTML (Jinja2)
-│   └── static/             # CSS, JS e logo
+│   └── templates/          # páginas HTML (Jinja2)
+├── public/static/          # CSS, JS e logo (na Vercel, servidos direto pela CDN)
 ├── tests/                  # testes automatizados (pytest)
 ├── docs/arquitetura.md     # documentação técnica
-├── gerar_certificado.py    # gera o certificado TLS autoassinado
+├── wsgi.py                 # ponto de entrada em produção (Vercel e outras hospedagens)
+├── servidor.py             # servidor HTTPS para desenvolvimento no PC
+├── gerar_certificado.py    # certificado TLS autoassinado (só para o PC)
 ├── seed.py                 # cadastra os sabores iniciais
-├── servidor.py             # inicia o servidor HTTPS
-├── requirements.txt
+├── backup.py               # exporta/restaura sabores e pedidos em CSV
+├── requirements.txt        # dependências da aplicação (usadas pela Vercel)
+├── requirements-dev.txt    # + pytest e cryptography (só no PC)
+├── .python-version         # versão do Python usada pela Vercel
 └── .env.example            # modelo de configuração
 ```
 
 ---
 
-## Passo a passo no Windows
+## Passo a passo no Windows (desenvolvimento no PC)
 
 Os comandos abaixo são para o **PowerShell**, executados dentro da pasta do projeto.
 
 ### 1. Requisitos
 
-- Python 3.11 ou mais novo ([python.org](https://www.python.org/downloads/)).
+- Python 3.12 ou mais novo ([python.org](https://www.python.org/downloads/)).
   Na instalação, marque **"Add Python to PATH"**.
+- PostgreSQL ([postgresql.org/download/windows](https://www.postgresql.org/download/windows/)).
+  Na instalação, anote a **senha do usuário `postgres`**; as outras opções podem ficar no padrão
+  (porta 5432).
 - Confira no PowerShell:
 
   ```powershell
@@ -86,20 +100,42 @@ Depois ative de novo. Com o ambiente ativo, a linha do terminal começa com `(ve
 ### 3. Instalar as dependências
 
 ```powershell
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
-### 4. Criar o arquivo `.env`
+(`requirements-dev.txt` inclui o `requirements.txt` e mais o pytest e a biblioteca do certificado.)
+
+### 4. Criar os bancos no PostgreSQL do PC
+
+Um banco para usar o sistema no PC e outro só para os testes automatizados (que apagam tudo a
+cada teste). Cada comando pede a senha do usuário `postgres`:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres frutos_dev
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres frutos_teste
+```
+
+Se a sua versão do PostgreSQL não for a 18, troque o `18` no caminho.
+
+### 5. Criar o arquivo `.env`
 
 ```powershell
 Copy-Item .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Abra o `.env` no Bloco de Notas (`notepad .env`) e troque `troque-esta-chave` pela chave que o
-comando acima imprimiu. A aplicação **não inicia** sem uma `SECRET_KEY` própria.
+Abra o `.env` no Bloco de Notas (`notepad .env`) e:
 
-### 5. Gerar o certificado HTTPS
+- troque `troque-esta-chave` pela chave que o comando acima imprimiu;
+- nas linhas `DATABASE_URL` e `TEST_DATABASE_URL`, troque `SUA_SENHA` pela senha do `postgres`.
+
+A aplicação **não inicia** sem `SECRET_KEY` própria e sem `DATABASE_URL`.
+
+> Se a senha tiver caracteres especiais (`@`, `:`, `/`, `#`, `%`...), eles precisam ser
+> codificados na URL. Ex.: `@` vira `%40`. Gere a versão certa com
+> `python -c "from urllib.parse import quote; print(quote('SUA_SENHA', safe=''))"`.
+
+### 6. Gerar o certificado HTTPS (só para o PC)
 
 Descubra o IP do PC na rede Wi-Fi:
 
@@ -117,15 +153,19 @@ python gerar_certificado.py --ip 192.168.0.15
 Isso cria `certs/cert.pem` e `certs/key.pem`. Sem o `--ip`, o certificado vale só para
 `localhost` e `127.0.0.1`. **Se o IP do PC mudar, gere o certificado de novo.**
 
-### 6. Cadastrar os sabores iniciais
+Em produção (Vercel) esse certificado **não é usado**: lá o certificado é válido e gerenciado pela
+própria Vercel.
+
+### 7. Cadastrar os sabores iniciais
 
 ```powershell
 python seed.py
 ```
 
-Pode rodar mais de uma vez: sabores já existentes não são duplicados.
+Cria as tabelas (se ainda não existirem) e cadastra os sabores. Pode rodar mais de uma vez:
+sabores já existentes não são duplicados.
 
-### 7. Criar o usuário do dono
+### 8. Criar o usuário do dono
 
 ```powershell
 flask criar-admin
@@ -134,7 +174,7 @@ flask criar-admin
 O comando pede usuário e senha (mínimo de 8 caracteres; a senha não aparece enquanto você digita).
 Rodar de novo com o mesmo usuário **redefine a senha**.
 
-### 8. Iniciar o servidor
+### 9. Iniciar o servidor
 
 ```powershell
 python servidor.py
@@ -147,7 +187,7 @@ e clique em **Permitir acesso**. Sem isso, o celular não consegue conectar.
 
 ---
 
-## Como acessar
+## Como acessar no PC
 
 ### Pelo PC
 
@@ -160,14 +200,14 @@ e clique em **Permitir acesso**. Sem isso, o celular não consegue conectar.
 2. No navegador do celular, acesse `https://IP-DO-PC:5000` (ex.: `https://192.168.0.15:5000`).
    Use `https://`; `http://` não funciona.
 3. Se não abrir, confira se a rede do Windows está como **Rede privada** e se o firewall permitiu
-   o Python (passo 8).
+   o Python (passo 9).
 
-### Aviso de certificado autoassinado (esperado)
+### Aviso de certificado autoassinado (esperado no PC)
 
 Na primeira vez, o navegador mostra um aviso como **"Sua conexão não é particular"**
 (`NET::ERR_CERT_AUTHORITY_INVALID`). Isso acontece porque o certificado foi gerado por nós e não
-por uma autoridade certificadora reconhecida (como Let's Encrypt). **A conexão continua
-criptografada.** O navegador só não consegue confirmar a identidade do servidor.
+por uma autoridade certificadora reconhecida. **A conexão continua criptografada.** O navegador só
+não consegue confirmar a identidade do servidor.
 
 Para continuar:
 
@@ -175,12 +215,190 @@ Para continuar:
 - **Firefox:** *Avançado* → *Aceitar o risco e continuar*.
 - **Safari (iPhone):** *Mostrar detalhes* → *visitar este site* → confirmar.
 
-Em produção, com um domínio próprio, o certificado autoassinado seria trocado por um certificado
-gratuito do Let's Encrypt e o aviso desapareceria. O resto do código continua igual.
+Na versão publicada na Vercel esse aviso **não aparece**: o certificado é válido.
+
+---
+
+## Deploy na Vercel (com banco no Neon)
+
+Resultado: o site fica num endereço como `https://frutos-de-goias.vercel.app`, com HTTPS válido,
+acessível de qualquer celular ou PC. O código não depende da Vercel: veja
+[Trocar de hospedagem](#trocar-de-hospedagem) no fim desta seção.
+
+> **Atenção ao plano Hobby da Vercel.** Pelos termos da Vercel, o plano gratuito (Hobby) é para
+> uso **pessoal e não comercial**. Para a sorveteria usar no dia a dia como ferramenta do negócio,
+> o correto é o plano Pro, ou outra hospedagem (ver no fim). Para testes e demonstração, o Hobby
+> atende.
+
+### 1. Criar o banco no Neon
+
+1. Acesse <https://neon.tech> e clique em **Sign up**. O mais simples é entrar com a conta do
+   GitHub.
+2. Na criação do primeiro projeto:
+   - **Project name:** `frutos-de-goias`
+   - **Postgres version:** deixe a sugerida.
+   - **Region:** **AWS São Paulo (sa-east-1)**, se aparecer. Se não, **AWS US East (N. Virginia)**.
+     Anote a escolha: a Vercel deve rodar na mesma região (passo 3.6).
+   - Clique em **Create project**.
+3. No painel do projeto, clique no botão **Connect** (canto superior direito).
+4. Na janela que abrir:
+   - **Branch:** `production` (ou `main`) · **Database:** `neondb` · **Role:** `neondb_owner`.
+   - Deixe **Connection pooling** **ligado**. O endereço passa a ter `-pooler` no nome do host.
+     Essa é a **URL pooled**, a certa para a Vercel, que abre muitas conexões curtas.
+   - Clique em **Show password** e depois em **Copy snippet** (ou no ícone de copiar).
+5. Guarde essa URL num lugar seguro (ela contém a senha). Ela tem este formato:
+
+   ```
+   postgresql://neondb_owner:SENHA@ep-nome-123456-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+   ```
+
+### 2. Criar as tabelas, os sabores e o usuário do dono (do seu PC)
+
+No PowerShell, na pasta do projeto, com o ambiente virtual ativo. A variável definida no terminal
+tem prioridade sobre o `.env`, então estes comandos vão para o **Neon** e não para o banco do PC:
+
+```powershell
+$env:DATABASE_URL = "COLE-AQUI-A-URL-POOLED-DO-NEON"
+python seed.py
+flask criar-admin
+Remove-Item Env:DATABASE_URL
+```
+
+- `seed.py` cria as tabelas e cadastra os sabores. A primeira linha da saída mostra o host do
+  banco: confira que termina em `neon.tech`. Rodar de novo não duplica nada.
+- `flask criar-admin` cria o usuário do Nilo (senha com no mínimo 8 caracteres).
+- `Remove-Item` faz o terminal voltar a usar o banco do PC.
+
+### 3. Publicar na Vercel
+
+1. Acesse <https://vercel.com/signup>, escolha **Hobby** e entre com o **GitHub**.
+2. No painel, clique em **Add New…** → **Project**.
+3. Em **Import Git Repository**, encontre `frutos-de-goias` e clique em **Import**. Se o
+   repositório não aparecer, clique em **Configure GitHub App** e libere o acesso a ele.
+4. Na tela de configuração:
+   - **Framework Preset:** **Flask** (detectado sozinho). **Root Directory:** `./`. Não mexa em
+     *Build and Output Settings*.
+   - Abra **Environment Variables** e adicione as três abaixo, uma por vez (**Key** e **Value**,
+     depois **Add**):
+
+     | Key | Value |
+     |---|---|
+     | `SECRET_KEY` | uma chave **nova**, gerada com `python -c "import secrets; print(secrets.token_hex(32))"` (não reaproveite a do PC) |
+     | `DATABASE_URL` | a URL pooled do Neon (passo 1.5) |
+     | `AMBIENTE` | `producao` |
+
+   - Clique em **Deploy**. Esse primeiro deploy usa a branch `main` (a versão do Projeto
+     Integrador) e pode falhar ou mostrar erro. **É esperado**; o próximo passo corrige.
+5. Definir `producao` como branch de produção:
+   - Entre no projeto → **Settings** → **Environments** → **Production**.
+   - Em **Branch Tracking**, troque `main` por `producao` e clique em **Save**.
+   - (Em versões antigas do painel isso fica em **Settings** → **Git** → **Production Branch**.)
+6. Região das funções (deixa o site bem mais rápido, porque cada página consulta o banco):
+   **Settings** → **Functions** → **Function Region** → escolha **São Paulo, Brazil (gru1)** se o
+   Neon ficou em São Paulo, ou **Washington, D.C., USA (iad1)** se ficou em N. Virginia →
+   **Save**.
+7. Disparar o deploy da branch `producao`: qualquer `git push` nela gera um deploy de produção.
+   Para disparar sem mudar código:
+
+   ```powershell
+   git switch producao
+   git commit --allow-empty -m "Dispara deploy de produção"
+   git push
+   ```
+
+   Em **Deployments** aparece um deploy novo com o selo **Production** e a branch `producao`.
+   Quando ficar **Ready**, clique em **Visit**.
+8. (Opcional) Para a Vercel não gastar builds com a branch `main`: **Settings** → **Git** →
+   **Ignored Build Step** → **Custom** e use o comando
+   `[ "$VERCEL_GIT_COMMIT_REF" != "producao" ]` (sai com sucesso, ou seja "ignorar", em qualquer
+   branch que não seja `producao`).
+
+### 4. Conferir
+
+- `https://SEU-PROJETO.vercel.app` mostra o catálogo com os sabores.
+- `https://SEU-PROJETO.vercel.app/admin/login` aceita o usuário criado no passo 2.
+- Faça um pedido de teste, veja-o na área do dono e cancele.
+- Se aparecer "Algo deu errado": no projeto da Vercel, **Logs** mostra o erro. As causas mais
+  comuns são `DATABASE_URL` copiada pela metade ou variáveis criadas depois do deploy (nesse caso,
+  **Deployments** → **⋯** do último deploy → **Redeploy**).
+
+Depois que o deploy rodar uma vez, o **Neon "dorme"** após alguns minutos sem acesso (plano
+gratuito). A primeira página depois disso demora cerca de 1 segundo a mais; as seguintes são
+normais.
+
+### Variáveis de ambiente
+
+| Variável | Para quê | Produção | PC |
+|---|---|---|---|
+| `SECRET_KEY` | assina o cookie de sessão e os tokens CSRF | obrigatória, ≥ 32 caracteres | obrigatória |
+| `DATABASE_URL` | endereço do PostgreSQL | obrigatória (URL pooled do Neon) | obrigatória (`frutos_dev`) |
+| `AMBIENTE` | `producao` liga debug desligado, HSTS e as exigências acima | `producao` | `desenvolvimento` |
+| `PROXY_CONFIAVEL` | nº de proxies confiáveis na frente da app (para achar o IP real) | não precisa (padrão 1 na Vercel) | `0` |
+| `TEST_DATABASE_URL` | banco dos testes (nome com `teste`) | não usar | `frutos_teste` |
+| `PORTA`, `CERT_ARQUIVO`, `CHAVE_ARQUIVO` | servidor HTTPS local | não usadas | opcionais |
+
+### Trocar de hospedagem
+
+Nada no código depende da Vercel. Em outra hospedagem, defina as mesmas variáveis de ambiente
+(incluindo `AMBIENTE=producao` e `PROXY_CONFIAVEL=1` se houver proxy na frente) e:
+
+- **Render / Railway:** adicione `gunicorn` ao `requirements.txt`; comando de início
+  `gunicorn wsgi:app`. Os estáticos de `public/static` são servidos pelo próprio Flask.
+- **PythonAnywhere:** no arquivo WSGI do painel, `from wsgi import app as application`; em
+  *Static files*, mapeie `/static/` para a pasta `public/static`.
+
+O banco pode continuar no Neon, ou ir para qualquer PostgreSQL: é só trocar a `DATABASE_URL`.
+
+---
+
+## Backup e restauração
+
+Faça backup de tempos em tempos (por exemplo, toda semana), do seu PC:
+
+```powershell
+$env:DATABASE_URL = "COLE-AQUI-A-URL-DO-NEON"
+python backup.py
+Remove-Item Env:DATABASE_URL
+```
+
+Cria `backups/AAAA-MM-DD_HHMMSS/` com `sabores.csv`, `pedidos.csv` e `itens_pedido.csv` (abrem no
+Excel). Os arquivos têm nome e telefone de clientes: guarde-os em local seguro. A pasta `backups/`
+não vai para o GitHub.
+
+**Restaurar** (por exemplo, num projeto novo do Neon, se o antigo for perdido):
+
+1. Crie o banco novo (passo 1 do deploy) e copie a URL pooled.
+2. Restaure **antes** de rodar o `seed.py` (a restauração exige banco vazio):
+
+   ```powershell
+   $env:DATABASE_URL = "URL-DO-BANCO-NOVO"
+   python backup.py --restaurar backups\2026-11-30_183000
+   flask criar-admin
+   Remove-Item Env:DATABASE_URL
+   ```
+
+   As tabelas são criadas, os números dos pedidos são mantidos e o próximo pedido continua a
+   numeração. Os usuários do dono não entram no backup; por isso o `flask criar-admin`.
+3. Troque a `DATABASE_URL` na Vercel (**Settings** → **Environment Variables**) e faça
+   **Redeploy**.
+
+**Alternativa com `pg_dump`** (cópia completa do banco, inclusive usuários). Use o `pg_dump`
+instalado com o PostgreSQL do PC; ele precisa ser da mesma versão do Neon ou mais novo:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc -d "URL-DO-NEON" -f backup.dump
+& "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --no-owner -d "URL-DO-BANCO-NOVO" backup.dump
+```
+
+O Neon também guarda um histórico curto do banco: em **Branches** → **Restore** dá para voltar
+o banco a um momento recente.
 
 ---
 
 ## Rodando os testes
+
+Os testes usam o banco de `TEST_DATABASE_URL` (passo 4 e 5 do PC). Ele é **apagado e recriado a
+cada teste**; por segurança, os testes se recusam a rodar se o nome do banco não tiver `teste`.
 
 Com o ambiente virtual ativo:
 
@@ -194,11 +412,13 @@ Para ver o nome de cada teste:
 python -m pytest -v
 ```
 
-Os testes usam um banco temporário próprio e não mexem no banco real. Eles cobrem, entre outros:
-criação de pedido válido; recusa de sabor indisponível, sabor inexistente e quantidade inválida;
-validação dos campos; área do dono bloqueada sem login; senha errada; bloqueio após 5 falhas;
-CSRF ativo; mudança de status; impressão; filtros; cabeçalhos de segurança; cookies seguros;
-tentativa de injeção de SQL.
+Eles cobrem, entre outros: criação de pedido válido; recusa de sabor indisponível, sabor
+inexistente e quantidade inválida; validação dos campos; área do dono bloqueada sem login; senha
+errada; bloqueio após 5 falhas (inclusive entre instâncias diferentes da aplicação, como no
+serverless); limpeza dos registros antigos do limitador; IP real atrás do proxy e
+`X-Forwarded-For` forjado ignorado; CSRF ativo; HSTS só em produção; debug desligado e variáveis
+obrigatórias em produção; mudança de status; impressão; filtros; cabeçalhos de segurança; cookies
+seguros; tentativa de injeção de SQL; seed sem duplicar; backup e restauração.
 
 ---
 
@@ -215,12 +435,3 @@ anota o número. Para acompanhar, usa *Meu pedido* com o número e o telefone.
   Também dá para voltar um passo, caso tenha clicado errado.
 - *Sabores*: liga e desliga a disponibilidade com um toque, adiciona sabores e edita nome e
   categoria.
-
-## Configurações (`.env`)
-
-| Variável | Para quê | Padrão |
-|---|---|---|
-| `SECRET_KEY` | assina o cookie de sessão e os tokens CSRF | **obrigatória** |
-| `DATABASE` | caminho do banco SQLite | `instance/sorveteria.db` |
-| `PORTA` | porta do servidor HTTPS | `5000` |
-| `CERT_ARQUIVO` / `CHAVE_ARQUIVO` | certificado e chave TLS | `certs/cert.pem` / `certs/key.pem` |
