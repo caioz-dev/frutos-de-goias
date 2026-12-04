@@ -1,6 +1,11 @@
 """Testes dos mecanismos de segurança transversais."""
 
-from app import create_app
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from app import create_app, versao_estatico
 from conftest import config_teste, consulta, dados_pedido, login, token_csrf
 
 
@@ -183,3 +188,70 @@ def test_arquivos_estaticos_em_public(client):
         assert resp.status_code == 200, arquivo
         resp.close()
     assert "/static/css/estilo.css?v=" in client.get("/").get_data(as_text=True)
+
+
+# ------------------------------------------------------------ cache e versões
+
+def test_paginas_sempre_conferidas_com_o_servidor(client):
+    """Páginas HTML: navegador revalida sempre e a CDN da Vercel não guarda."""
+    for url in ["/", "/pedido", "/consultar", "/admin/login"]:
+        resp = client.get(url)
+        assert resp.status_code == 200, url
+        cache = resp.headers["Cache-Control"]
+        assert cache in ("no-cache", "no-store"), url
+        assert "max-age" not in cache and "immutable" not in cache
+        assert resp.headers["Vercel-CDN-Cache-Control"] == "no-store", url
+
+
+def test_estatico_versionado_tem_cache_longo(client):
+    html = client.get("/").get_data(as_text=True)
+    url_css = re.search(r'href="(/static/css/estilo\.css\?v=[0-9a-f]{12})"', html).group(1)
+    resp = client.get(url_css)
+    assert resp.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    resp.close()
+    # Sem ?v= não pode ficar preso em cache.
+    resp = client.get("/static/css/estilo.css")
+    assert "immutable" not in resp.headers.get("Cache-Control", "")
+    resp.close()
+    # Arquivo inexistente nunca recebe cache longo.
+    assert "immutable" not in client.get("/static/nao-existe.css?v=1").headers.get("Cache-Control", "")
+
+
+def test_versao_e_hash_do_conteudo(tmp_path, monkeypatch):
+    arquivo = tmp_path / "estilo.css"
+    arquivo.write_bytes(b"body { color: red }")
+    v1 = versao_estatico(str(tmp_path), "estilo.css")
+    assert v1 == hashlib.sha256(b"body { color: red }").hexdigest()[:12]
+    assert versao_estatico(str(tmp_path), "estilo.css") == v1  # estável
+    arquivo.write_bytes(b"body { color: blue }")
+    assert versao_estatico(str(tmp_path), "estilo.css") != v1  # muda com o conteúdo
+    # Arquivo fora do alcance do Python (CDN da Vercel): usa o commit do deploy.
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "abcdef1234567890")
+    assert versao_estatico(str(tmp_path), "nao-existe.js") == "abcdef123456"
+
+
+def test_html_usa_a_versao_do_arquivo_atual(client, app):
+    html = client.get("/").get_data(as_text=True)
+    for arquivo in ["css/estilo.css", "js/app.js", "img/logo.png"]:
+        assert f"/static/{arquivo}?v={versao_estatico(app.static_folder, arquivo)}" in html
+
+
+def test_sem_service_worker_nem_manifest():
+    """Nada que segure uma versão antiga do site no aparelho."""
+    raiz = Path(__file__).resolve().parent.parent
+    textos = [p.read_text(encoding="utf-8") for p in (raiz / "app" / "templates").rglob("*.html")]
+    textos += [p.read_text(encoding="utf-8") for p in (raiz / "public").rglob("*.js")]
+    for t in textos:
+        assert "serviceWorker" not in t and 'rel="manifest"' not in t
+    assert not list((raiz / "public").rglob("*manifest*"))
+    assert not list((raiz / "public").rglob("sw.js")) and not list((raiz / "public").rglob("service-worker*"))
+
+
+def test_vercel_json_so_da_cache_longo_com_versao():
+    raiz = Path(__file__).resolve().parent.parent
+    regras = json.loads((raiz / "vercel.json").read_text(encoding="utf-8"))["headers"]
+    assert len(regras) == 1
+    regra = regras[0]
+    assert regra["source"] == "/static/(.*)"
+    assert regra["has"] == [{"type": "query", "key": "v"}]
+    assert regra["headers"] == [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]

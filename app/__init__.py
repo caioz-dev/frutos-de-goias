@@ -8,6 +8,7 @@ Nada aqui depende da Vercel: em outra hospedagem (Render, Railway,
 PythonAnywhere...) basta definir as mesmas variáveis de ambiente.
 """
 
+import hashlib
 import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -156,13 +157,38 @@ def registrar_erros(app: Flask) -> None:
         ), 500
 
 
+def versao_estatico(pasta: str, arquivo: str) -> str:
+    """Versão de um arquivo estático para o ?v= da URL.
+
+    É o começo do hash SHA-256 do CONTEÚDO do arquivo: muda sempre que o
+    arquivo muda (em qualquer deploy) e só nesse caso, então CSS, JS e logo
+    podem ficar em cache por 1 ano no navegador sem risco de versão velha.
+    Se o arquivo não estiver acessível para o Python (a Vercel serve public/
+    pela CDN), usa o commit do deploy (VERCEL_GIT_COMMIT_SHA), que também
+    muda a cada deploy.
+    """
+    caminho = Path(pasta) / arquivo
+    try:
+        return hashlib.sha256(caminho.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return os.environ.get("VERCEL_GIT_COMMIT_SHA", "")[:12] or "dev"
+
+
 def registrar_filtros(app: Flask) -> None:
+    # Hash calculado uma vez por arquivo em produção (os arquivos não mudam
+    # durante a vida do processo); no PC é recalculado a cada página, para que
+    # editar o CSS apareça no próximo recarregamento.
+    versoes: dict[str, str] = {}
+
     @app.template_global("estatico")
     def estatico(arquivo: str) -> str:
-        """URL de arquivo estático com versão (?v=data de modificação), para o
-        navegador baixar de novo o CSS/JS quando ele mudar."""
-        caminho = Path(app.static_folder) / arquivo
-        versao = int(caminho.stat().st_mtime) if caminho.exists() else 0
+        """URL de arquivo estático com versão: /static/css/estilo.css?v=3fa1c2..."""
+        if app.config["PRODUCAO"]:
+            if arquivo not in versoes:
+                versoes[arquivo] = versao_estatico(app.static_folder, arquivo)
+            versao = versoes[arquivo]
+        else:
+            versao = versao_estatico(app.static_folder, arquivo)
         return url_for("static", filename=arquivo, v=versao)
 
     @app.template_filter("data_br")

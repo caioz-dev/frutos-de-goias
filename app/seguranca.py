@@ -41,6 +41,32 @@ CSP = (
 )
 
 
+# Cache: o site deve aparecer atualizado logo depois de cada deploy, sem o
+# cliente precisar limpar nada no celular ou no PC.
+#   * Páginas HTML: o navegador sempre confere com o servidor (no-cache) e a
+#     CDN da Vercel não guarda cópia (Vercel-CDN-Cache-Control: no-store; a
+#     Vercel consome esse cabeçalho e não o repassa ao navegador).
+#   * Área do dono: no-store (dados de clientes nem são gravados no disco).
+#   * CSS/JS/logo com ?v=<hash do conteúdo>: cache de 1 ano, "immutable".
+#     É seguro porque qualquer mudança no arquivo muda o hash e, portanto, a
+#     URL que as páginas (sempre frescas) pedem. Na Vercel esses arquivos vêm
+#     da CDN e o mesmo cabeçalho é definido em vercel.json.
+CACHE_ESTATICO_VERSIONADO = "public, max-age=31536000, immutable"
+
+
+def aplicar_cache(resposta):
+    if request.endpoint == "static":
+        if request.args.get("v") and resposta.status_code in (200, 304):
+            resposta.headers["Cache-Control"] = CACHE_ESTATICO_VERSIONADO
+        return resposta  # sem ?v=: mantém o padrão do Flask (revalida sempre)
+    if request.path.startswith("/admin"):
+        resposta.headers["Cache-Control"] = "no-store"
+    else:
+        resposta.headers["Cache-Control"] = "no-cache"
+    resposta.headers["Vercel-CDN-Cache-Control"] = "no-store"
+    return resposta
+
+
 def aplicar_cabecalhos(resposta):
     """Executado depois de toda requisição (after_request)."""
     resposta.headers["Content-Security-Policy"] = CSP
@@ -50,9 +76,7 @@ def aplicar_cabecalhos(resposta):
     resposta.headers["X-Frame-Options"] = "DENY"
     # Não vaza o endereço completo das páginas para outros sites.
     resposta.headers["Referrer-Policy"] = "same-origin"
-    # Páginas da área do dono contêm dados de clientes: não guardar em cache.
-    if request.path.startswith("/admin"):
-        resposta.headers["Cache-Control"] = "no-store"
+    aplicar_cache(resposta)
     # HSTS: o navegador passa a usar SEMPRE https neste domínio por 1 ano,
     # mesmo que alguém digite http://. Só em produção, onde o certificado é
     # válido; com o certificado autoassinado local isso travaria o localhost.
