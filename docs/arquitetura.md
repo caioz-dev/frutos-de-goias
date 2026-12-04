@@ -286,6 +286,17 @@ sequenceDiagram
     S-->>Cliente: Status atual do pedido
 ```
 
+**Folha de separação** (`admin/imprimir.html` + `impressao.css`): cada pedido ocupa **uma**
+folha A4. Faixa escura no topo (logo, número, data, status), dados do cliente em duas linhas,
+itens **agrupados por categoria** (na ordem do catálogo, com subtotal por categoria; sabor que
+saiu do catálogo vai para "Outros"), faixa escura com o total e espaço para "Separado por".
+Fonte de 9 pt; acima de 40 sabores os itens vão para 2 colunas e acima de 80 para 3
+(`ITENS_POR_COLUNA` em `rotas_admin.py`). `@page { margin: 0 }` impede o navegador de imprimir
+cabeçalho e rodapé (data, título, endereço); a margem fica dentro da folha. Medido com o PDF do
+Chrome: 1 a 101 sabores (o catálogo inteiro) cabem em uma página, inclusive com observação de
+300 caracteres e instituição de 120. Exemplos em `docs/capturas/impressao-32-itens.png` e
+`docs/capturas/impressao-60-itens.png`.
+
 ---
 
 ## 4. Mecanismos de segurança

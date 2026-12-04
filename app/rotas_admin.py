@@ -8,7 +8,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import STATUS
 from .db import agora, get_db
 from .horario import FUSO_NOME, hoje
-from .rotas_publicas import agrupar_por_categoria, carregar_sabores
+from .rotas_publicas import agrupar_por_categoria, carregar_sabores, sem_acento
 from .seguranca import (
     LIMITES, destino_seguro, limitador_login, login_obrigatorio, texto,
 )
@@ -161,6 +161,45 @@ def buscar_pedido(pedido_id: int):
     return pedido, itens
 
 
+# Acima disso a lista de itens da impressão vai para 2 colunas (e, acima do
+# dobro, 3), para o pedido inteiro caber numa folha A4 mesmo com observação
+# e instituição no tamanho máximo. Medido gerando o PDF no Chrome.
+ITENS_POR_COLUNA = 40
+
+
+def folha_de_impressao(pedido_id: int) -> dict:
+    """Dados de uma folha de separação: itens agrupados por categoria.
+
+    A categoria vem do catálogo atual (sabores). As categorias seguem a ordem
+    do catálogo e os sabores, a ordem alfabética sem acentos. Item cujo sabor
+    não existe mais no catálogo vai para "Outros", no fim.
+    """
+    pedido = get_db().execute("SELECT * FROM pedidos WHERE id = %s", (pedido_id,)).fetchone()
+    if pedido is None:
+        abort(404)
+    itens = get_db().execute(
+        """SELECT i.nome_sabor, i.quantidade, s.categoria, o.primeiro AS ordem_categoria
+             FROM itens_pedido i
+             LEFT JOIN sabores s ON s.id = i.sabor_id
+             LEFT JOIN (SELECT categoria, MIN(id) AS primeiro FROM sabores GROUP BY categoria) o
+                    ON o.categoria = s.categoria
+            WHERE i.pedido_id = %s""",
+        (pedido_id,),
+    ).fetchall()
+    itens = sorted(itens, key=lambda i: (i["categoria"] is None, i["ordem_categoria"] or 0, sem_acento(i["nome_sabor"])))
+    grupos: dict[str, list] = {}
+    for i in itens:
+        grupos.setdefault(i["categoria"] or "Outros", []).append(i)
+    colunas = 1 if len(itens) <= ITENS_POR_COLUNA else 2 if len(itens) <= 2 * ITENS_POR_COLUNA else 3
+    return {
+        "pedido": pedido,
+        "grupos": [(cat, lista, sum(i["quantidade"] for i in lista)) for cat, lista in grupos.items()],
+        "total": sum(i["quantidade"] for i in itens),
+        "qtd_sabores": len(itens),
+        "colunas": colunas,
+    }
+
+
 @bp.get("/pedidos")
 @login_obrigatorio
 def pedidos():
@@ -205,16 +244,15 @@ def mudar_status(pedido_id: int):
 @bp.get("/pedidos/<int:pedido_id>/imprimir")
 @login_obrigatorio
 def imprimir_pedido(pedido_id: int):
-    pedido, itens = buscar_pedido(pedido_id)
-    return render_template("admin/imprimir.html", lista=[(pedido, itens)], filtros=None)
+    return render_template("admin/imprimir.html", folhas=[folha_de_impressao(pedido_id)], filtros=None)
 
 
 @bp.get("/pedidos/imprimir")
 @login_obrigatorio
 def imprimir_filtrados():
     filtros = ler_filtros()
-    lista = [buscar_pedido(p["id"]) for p in buscar_pedidos(filtros)]
-    return render_template("admin/imprimir.html", lista=lista, filtros=filtros)
+    folhas = [folha_de_impressao(p["id"]) for p in buscar_pedidos(filtros)]
+    return render_template("admin/imprimir.html", folhas=folhas, filtros=filtros)
 
 
 # ============================================================ sabores

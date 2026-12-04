@@ -12,7 +12,7 @@
   <div class="barra-tela">
     <button type="button" data-imprimir>Imprimir</button>
     <span>
-      {{ lista|length }} pedido(s)
+      {{ folhas|length }} pedido(s), um por folha A4
       {% if filtros %}
         {% if filtros.status %}· Status: {{ filtros.status }}{% endif %}
         {% if filtros.data_pedido %}· Pedidos de {{ filtros.data_pedido|data_br }}{% endif %}
@@ -22,34 +22,43 @@
     </span>
   </div>
 
-  {% for pedido, itens in lista %}
-  {% set total = itens|sum(attribute='quantidade') %}
-  <article class="folha">
-    <header class="folha__topo">
-      <div>
-        <img class="folha__logo" src="{{ estatico('img/logo.png') }}" alt="Frutos de Goiás" width="422" height="240">
+  {# Uma folha A4 por pedido. Mais de 40 sabores: itens em 2 colunas (mais de 80: 3). #}
+  {% for f in folhas %}
+  {% set pedido = f.pedido %}
+  <article class="folha folha--{{ f.colunas }}col">
+    <header class="folha__faixa">
+      <img class="folha__logo" src="{{ estatico('img/logo.png') }}" alt="Frutos de Goiás" width="422" height="240">
+      <div class="folha__titulo">
         <h1>Pedido nº {{ pedido.id }}</h1>
+        <span>Feito em {{ pedido.criado_em|data_br }}</span>
       </div>
       <div class="folha__status">{{ pedido.status }}</div>
     </header>
 
-    <table class="folha__dados">
-      <tr><th>Data do pedido</th><td>{{ pedido.criado_em|data_br }}</td>
-          <th>Retirada/entrega</th><td>{{ pedido.data_desejada|data_br or '—' }}</td></tr>
-      <tr><th>Cliente</th><td colspan="3">{{ pedido.nome_responsavel }}</td></tr>
-      <tr><th>Instituição</th><td colspan="3">{{ pedido.instituicao }}</td></tr>
-      <tr><th>Telefone</th><td colspan="3">{{ pedido.telefone|telefone_br }}</td></tr>
-    </table>
+    <dl class="folha__dados">
+      <div class="folha__dado folha__dado--largo"><dt>Instituição</dt><dd>{{ pedido.instituicao }}</dd></div>
+      <div class="folha__dado"><dt>Retirada/entrega</dt><dd>{{ pedido.data_desejada|data_br or '—' }}</dd></div>
+      <div class="folha__dado folha__dado--largo"><dt>Responsável</dt><dd>{{ pedido.nome_responsavel }}</dd></div>
+      <div class="folha__dado"><dt>Telefone</dt><dd>{{ pedido.telefone|telefone_br }}</dd></div>
+    </dl>
 
-    <table class="folha__itens">
-      <thead><tr><th class="check">✓</th><th>Sabor</th><th class="num">Quantidade</th></tr></thead>
-      <tbody>
-        {% for i in itens %}
-        <tr><td class="check">☐</td><td>{{ i.nome_sabor }}</td><td class="num">{{ i.quantidade }}</td></tr>
-        {% endfor %}
-      </tbody>
-      <tfoot><tr><td></td><th>Total de itens</th><td class="num">{{ total }}</td></tr></tfoot>
-    </table>
+    <div class="folha__itens">
+      {% for categoria, itens, subtotal in f.grupos %}
+      <section class="grupo">
+        <h2 class="grupo__titulo"><span>{{ categoria }}</span><span class="num">{{ subtotal }}</span></h2>
+        <ul class="grupo__lista">
+          {% for i in itens %}
+          <li class="item"><span class="item__check" aria-hidden="true"></span><span class="item__nome">{{ i.nome_sabor }}</span><span class="num">{{ i.quantidade }}</span></li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
+    </div>
+
+    <div class="folha__total">
+      <span>Total de itens</span>
+      <span><span class="folha__total-sabores">{{ f.qtd_sabores }} sabor(es) ·</span> <strong class="num">{{ f.total }}</strong> unidades</span>
+    </div>
 
     <p class="folha__obs"><strong>Observações:</strong> {{ pedido.observacoes or '—' }}</p>
 

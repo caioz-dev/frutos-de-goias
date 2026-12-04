@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 from werkzeug.security import check_password_hash
 
+from app.db import get_db
 from conftest import ADMIN_SENHA, ADMIN_USUARIO, consulta, enviar_pedido, id_sabor, login, token_csrf
 
 ROTAS_PROTEGIDAS_GET = [
@@ -171,8 +172,49 @@ def test_impressao_dos_filtrados(client, app):
     login(client)
     mudar_status(client, "Cancelado", pedido_id=2)
     html = client.get("/admin/pedidos/imprimir?status=Novo").get_data(as_text=True)
-    assert html.count('class="folha"') == 1
+    assert html.count('<article class="folha ') == 1
     assert "Escola Municipal Cerrado" in html and "Empresa Ipê Amarelo" not in html
+
+
+def test_impressao_agrupa_por_categoria_na_ordem_do_catalogo(client, app):
+    with app.app_context():
+        get_db().execute("INSERT INTO sabores (nome, categoria) VALUES ('Baru', 'Premium'), ('Abacaxi', 'Tradicionais')")
+    enviar_pedido(app.test_client(), app, **{
+        f"qtd_{id_sabor(app, 'Baru')}": "2000", f"qtd_{id_sabor(app, 'Abacaxi')}": "7",
+    })  # + Pequi 10 e Açaí 5 do pedido padrão
+    login(client)
+    html = client.get("/admin/pedidos/1/imprimir").get_data(as_text=True)
+    # Tradicionais (cadastrada primeiro) antes de Premium; dentro dela, ordem alfabética sem acento.
+    posicoes = [html.index(t) for t in ["Tradicionais", "Abacaxi", "Açaí", "Pequi", "Premium", "Baru"]]
+    assert posicoes == sorted(posicoes)
+    assert '<span class="num">22</span>' in html      # subtotal Tradicionais: 7 + 5 + 10
+    assert '<span class="num">2000</span>' in html    # subtotal Premium
+    assert '<strong class="num">2022</strong>' in html  # faixa de total
+    assert "folha--1col" in html
+
+
+@pytest.mark.parametrize("n, colunas", [(40, 1), (41, 2), (80, 2), (81, 3)])
+def test_impressao_usa_colunas_conforme_o_tamanho(client, app, n, colunas):
+    with app.app_context():
+        con = get_db()
+        pid = con.execute("INSERT INTO pedidos (nome_responsavel, instituicao, telefone) "
+                          "VALUES ('Ana', 'Escola', '62999998888') RETURNING id").fetchone()["id"]
+        for k in range(n):
+            con.execute("INSERT INTO itens_pedido (pedido_id, nome_sabor, quantidade) VALUES (%s, %s, 1)",
+                        (pid, f"Sabor {k:03d}"))
+    login(client)
+    html = client.get(f"/admin/pedidos/{pid}/imprimir").get_data(as_text=True)
+    assert f"folha--{colunas}col" in html
+    assert html.count('class="item"') == n
+    assert "Outros" in html  # sabor fora do catálogo
+
+
+def test_impressao_sem_cabecalho_e_rodape_do_navegador():
+    """@page com margem 0: o navegador não tem onde imprimir data, título e URL."""
+    from pathlib import Path
+    css = (Path(__file__).resolve().parent.parent / "public" / "static" / "css" / "impressao.css").read_text(encoding="utf-8")
+    assert "@page { size: A4; margin: 0; }" in css
+    assert "print-color-adjust: exact" in css  # faixas escuras saem na impressão
 
 
 # ------------------------------------------------------------ sabores
