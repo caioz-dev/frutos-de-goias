@@ -46,8 +46,24 @@ CREATE TABLE IF NOT EXISTS itens_pedido (
     pedido_id   integer NOT NULL REFERENCES pedidos (id) ON DELETE CASCADE,
     sabor_id    integer REFERENCES sabores (id),
     nome_sabor  text    NOT NULL,
-    quantidade  integer NOT NULL CHECK (quantidade BETWEEN 1 AND 99)
+    quantidade  integer NOT NULL CHECK (quantidade BETWEEN 1 AND 9999)
 );
+
+-- Migração: bancos criados antes aceitavam só 1 a 99. Troca a regra pela
+-- nova (1 a 9999) uma única vez; nas execuções seguintes não faz nada.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'itens_pedido'::regclass
+          AND conname = 'itens_pedido_quantidade_check'
+          AND pg_get_constraintdef(oid) LIKE '%<= 9999%'
+    ) THEN
+        ALTER TABLE itens_pedido DROP CONSTRAINT IF EXISTS itens_pedido_quantidade_check;
+        ALTER TABLE itens_pedido ADD CONSTRAINT itens_pedido_quantidade_check
+            CHECK (quantidade BETWEEN 1 AND 9999);
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_pedidos_criado ON pedidos (criado_em);
 CREATE INDEX IF NOT EXISTS idx_itens_pedido ON itens_pedido (pedido_id);

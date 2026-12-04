@@ -47,7 +47,8 @@
       var soma = 0;
       form.querySelectorAll("[data-qtd]").forEach(function (c) {
         var n = parseInt(c.value, 10);
-        if (n > 0 && n <= 99) soma += n;
+        var max = parseInt(c.getAttribute("max"), 10) || 9999;
+        if (n > 0 && n <= max) soma += n;
       });
       total.textContent = soma;
     };

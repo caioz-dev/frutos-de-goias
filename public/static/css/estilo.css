@@ -188,7 +188,7 @@ textarea { resize: vertical; }
   padding: .45rem 0; border-bottom: 1px dashed var(--linha);
 }
 .item-qtd label, .item-qtd > span:first-child { flex: 1; font-weight: 600; }
-.item-qtd input { width: 5.5rem; text-align: center; font-size: 1.1rem; flex: none; }
+.item-qtd input { width: 7.5rem; text-align: center; font-size: 1.1rem; flex: none; }
 /* Sabor escolhido: destaque amarelo com borda verde. */
 .item-qtd input:not(:placeholder-shown) {
   border: 2px solid var(--verde-escuro); background: var(--amarelo-fundo); font-weight: 700;

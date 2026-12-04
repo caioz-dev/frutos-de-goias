@@ -185,7 +185,9 @@ LIMITES = {
     "categoria": 40,
 }
 
-QTD_MIN, QTD_MAX = 1, 99
+# Sem limite comercial: o teto de 9999 só evita erro de digitação (ex.: 10000
+# em vez de 1000). O mesmo limite está no CHECK de itens_pedido (schema.sql).
+QTD_MIN, QTD_MAX = 1, 9999
 
 
 def texto(valor: str | None) -> str:
@@ -229,10 +231,10 @@ def validar_data_desejada(valor: str) -> tuple[str | None, str | None]:
 def validar_quantidade(valor: str) -> int | None:
     """Converte a quantidade. Retorna None se inválida.
 
-    Aceita apenas inteiros de 1 a 99 escritos só com dígitos
-    (rejeita '1.5', '-3', '1e2', 'abc', ' 100').
+    Aceita apenas inteiros de 1 a 9999 escritos só com dígitos
+    (rejeita '1.5', '-3', '1e2', 'abc', ' 100', '10000').
     """
-    if not re.fullmatch(r"\d{1,2}", valor):
+    if not re.fullmatch(r"\d{1,4}", valor):
         return None
     qtd = int(valor)
     return qtd if QTD_MIN <= qtd <= QTD_MAX else None

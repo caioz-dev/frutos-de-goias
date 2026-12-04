@@ -105,7 +105,8 @@ horário de Brasília ao exibir, ao calcular "hoje" (data desejada não pode est
 
 **Comandos de administração.** As tabelas são criadas por `flask init-db`, `seed.py` ou
 `flask criar-admin` (todos idempotentes), rodados do PC com `DATABASE_URL` apontando para o
-Neon. A aplicação publicada não cria tabelas ao iniciar, para não pagar esse custo a cada
+Neon. `schema.sql` também contém as migrações (ex.: o `CHECK` de quantidade de 1–99 para
+1–9999), escritas para só agir quando ainda não foram aplicadas. A aplicação publicada não cria tabelas ao iniciar, para não pagar esse custo a cada
 "partida a frio" da função.
 
 **Portabilidade.** O único arquivo pensado para a Vercel é a pasta `public/` (que outras
@@ -172,7 +173,7 @@ erDiagram
         int pedido_id FK
         int sabor_id FK
         text nome_sabor "cópia do nome no momento do pedido"
-        int quantidade "1 a 99"
+        int quantidade "1 a 9999"
     }
     PEDIDOS ||--|{ ITENS_PEDIDO : contem
     SABORES ||--o{ ITENS_PEDIDO : referenciado
@@ -258,7 +259,7 @@ sequenceDiagram
 
     Cliente->>S: POST /pedido (quantidades, dados, csrf_token)
     S->>S: Confere token CSRF
-    S->>S: Valida campos, quantidades 1–99,<br/>sabor existente e disponível
+    S->>S: Valida campos, quantidades 1–9999,<br/>sabor existente e disponível
     alt dados inválidos
         S-->>Cliente: 400 + formulário com mensagens de erro
     else dados válidos
@@ -429,7 +430,9 @@ alterar a página ou enviar requisições direto. **Toda** validação é refeit
   (até 300). Caracteres de controle são removidos.
 - Telefone: normalizado para dígitos (aceita `+55` e zero inicial); exige 10 ou 11 dígitos.
 - Data desejada: formato de data válido e não pode estar no passado.
-- Quantidade: **apenas dígitos, inteiro de 1 a 99**. Recusa `1.5`, `-1`, `1e2`, `abc`, `100`.
+- Quantidade: **apenas dígitos, inteiro de 1 a 9999**. Recusa `1.5`, `-1`, `1e2`, `abc`, `10000`.
+  Não há limite comercial: o teto só evita erro de digitação. O banco repete a regra
+  (`CHECK (quantidade BETWEEN 1 AND 9999)` em `itens_pedido`).
 - Sabor: precisa **existir** e estar **disponível** no momento do envio. Um sabor marcado como
   indisponível nem aparece como campo no formulário, e mesmo que alguém o injete no POST ele é
   recusado.

@@ -67,7 +67,7 @@ def test_rejeita_sabor_inexistente(client, app):
     assert contar_pedidos(app) == 0
 
 
-@pytest.mark.parametrize("qtd", ["100", "-1", "abc", "1.5", "1e2", "999"])
+@pytest.mark.parametrize("qtd", ["10000", "99999", "-1", "abc", "1.5", "1e2", "+5", " 5 0"])
 def test_rejeita_quantidade_invalida(client, app, qtd):
     resp = enviar_pedido(client, app, **{f"qtd_{id_sabor(app, 'Pequi')}": qtd})
     assert resp.status_code == 400
@@ -76,9 +76,26 @@ def test_rejeita_quantidade_invalida(client, app, qtd):
 
 
 def test_aceita_limites_de_quantidade(client, app):
-    resp = enviar_pedido(client, app, **{f"qtd_{id_sabor(app, 'Pequi')}": "99",
+    resp = enviar_pedido(client, app, **{f"qtd_{id_sabor(app, 'Pequi')}": "9999",
                                          f"qtd_{id_sabor(app, 'Açaí')}": "1"})
     assert resp.status_code == 302
+    with app.app_context():
+        qtds = sorted(r["quantidade"] for r in get_db().execute("SELECT quantidade FROM itens_pedido"))
+    assert qtds == [1, 9999]
+
+
+@pytest.mark.parametrize("qtd", ["100", "250", "1000"])
+def test_aceita_quantidades_acima_de_99(client, app, qtd):
+    resp = enviar_pedido(client, app, **{f"qtd_{id_sabor(app, 'Pequi')}": qtd})
+    assert resp.status_code == 302
+    assert contar_pedidos(app) == 1
+
+
+def test_formulario_permite_ate_9999(client):
+    html = client.get("/pedido").get_data(as_text=True)
+    assert 'max="9999"' in html
+    assert 'max="99"' not in html
+    assert "de 1 a 9999" in html
 
 
 def test_rejeita_pedido_sem_itens(client, app):
@@ -145,3 +162,32 @@ def test_consulta_bloqueia_apos_muitas_tentativas(client, app):
         consultar(outro, "1", "(62) 90000-0000")
     resp = consultar(outro, "1", TELEFONE)  # até o correto é recusado durante o bloqueio
     assert resp.status_code == 429
+
+
+def test_migracao_libera_quantidades_ate_9999(app):
+    """Banco antigo (CHECK 1 a 99) passa a aceitar até 9999 ao rodar criar_tabelas."""
+    from app.db import criar_tabelas
+
+    with app.app_context():
+        con = get_db()
+        con.execute("ALTER TABLE itens_pedido DROP CONSTRAINT itens_pedido_quantidade_check")
+        con.execute("ALTER TABLE itens_pedido ADD CONSTRAINT itens_pedido_quantidade_check "
+                    "CHECK (quantidade BETWEEN 1 AND 99)")
+        criar_tabelas(con)
+        criar_tabelas(con)  # idempotente
+        regra = con.execute(
+            "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint "
+            "WHERE conname = 'itens_pedido_quantidade_check'"
+        ).fetchone()["d"]
+    assert "9999" in regra and "<= 99)" not in regra
+
+
+def test_banco_recusa_quantidade_acima_de_9999(app):
+    import psycopg
+
+    with app.app_context():
+        con = get_db()
+        pid = con.execute("INSERT INTO pedidos (nome_responsavel, instituicao, telefone) "
+                          "VALUES ('a', 'b', '62999998888') RETURNING id").fetchone()["id"]
+        with pytest.raises(psycopg.errors.CheckViolation):
+            con.execute("INSERT INTO itens_pedido (pedido_id, nome_sabor, quantidade) VALUES (%s, 'x', 10000)", (pid,))
