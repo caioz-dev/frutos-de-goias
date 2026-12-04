@@ -51,6 +51,7 @@ frutos-de-goias/
 │   └── templates/          # páginas HTML (Jinja2)
 ├── public/static/          # CSS, JS e logo (na Vercel, servidos direto pela CDN)
 ├── tests/                  # testes automatizados (pytest)
+├── vercel.json             # cache longo para CSS/JS/logo versionados (?v=) na CDN da Vercel
 ├── docs/arquitetura.md     # documentação técnica
 ├── wsgi.py                 # ponto de entrada em produção (Vercel e outras hospedagens)
 ├── servidor.py             # servidor HTTPS para desenvolvimento no PC
@@ -326,6 +327,45 @@ Depois que o deploy rodar uma vez, o **Neon "dorme"** após alguns minutos sem a
 gratuito). A primeira página depois disso demora cerca de 1 segundo a mais; as seguintes são
 normais.
 
+### Atualizações: site sempre na versão nova
+
+Depois de cada `git push` na `producao`, celulares e PCs veem a versão nova só **abrindo ou
+recarregando** a página, sem limpar cache nem cookies:
+
+- As páginas HTML vão com `Cache-Control: no-cache` (área do dono: `no-store`): o navegador
+  sempre confere com o servidor. A CDN da Vercel não guarda cópia das páginas
+  (`Vercel-CDN-Cache-Control: no-store`).
+- CSS, JS e logo são chamados com `?v=` + o começo do **hash do conteúdo** do arquivo
+  (ex.: `/static/css/estilo.css?v=926b5d70ff76`). Mudou o arquivo, muda o endereço, e o navegador
+  baixa o novo. Por isso esses arquivos podem ficar em cache por 1 ano (`vercel.json`).
+- O site não usa *service worker* nem *manifest* (há um teste que garante isso).
+
+Para conferir pelo terminal (troque pelo endereço do site):
+
+```powershell
+curl.exe -I https://SEU-PROJETO.vercel.app/
+curl.exe -I "https://SEU-PROJETO.vercel.app/static/css/estilo.css?v=COPIE-DO-HTML"
+```
+
+A página deve mostrar `Cache-Control: no-cache`; o CSS com `?v=`,
+`Cache-Control: public, max-age=31536000, immutable`.
+
+### Mudanças no banco (migrações)
+
+A aplicação publicada **não** altera o banco sozinha. Quando um commit muda `app/schema.sql`
+(como o que trocou o limite de quantidade de 99 para 9999), rode uma vez, do PC, apontando
+para o Neon:
+
+```powershell
+$env:DATABASE_URL = "COLE-AQUI-A-URL-POOLED-DO-NEON"
+flask init-db
+Remove-Item Env:DATABASE_URL
+```
+
+`flask init-db` é idempotente: cria o que falta, aplica as migrações pendentes e não apaga dados.
+Enquanto isso não for feito, pedidos com mais de 99 unidades de um sabor são recusados pelo banco
+(os demais funcionam normalmente).
+
 ### Variáveis de ambiente
 
 | Variável | Para quê | Produção | PC |
@@ -424,12 +464,16 @@ seguros; tentativa de injeção de SQL; seed sem duplicar; backup e restauraçã
 
 ## Uso no dia a dia
 
-**Cliente:** abre o site → *Fazer pedido* → informa as quantidades e os dados → *Enviar pedido* →
+**Cliente:** abre o site → *Fazer pedido* → informa as quantidades (de 1 a 9999 unidades por
+sabor; o teto só existe para pegar erro de digitação) e os dados → *Enviar pedido* →
 anota o número. Para acompanhar, usa *Meu pedido* com o número e o telefone.
 
 **Dono:** *Área do dono* (link no rodapé) → *Pedidos*:
 
 - Atalho **"Novos de hoje"**, ou filtros por status, data do pedido, data de retirada e instituição.
+- A lista **se atualiza sozinha a cada 30 segundos**, mantendo os filtros. Quando chega pedido
+  novo, ele aparece com borda laranja, um aviso amarelo discreto mostra quantos chegaram e o
+  título da aba ganha um contador, ex.: *(2) Pedidos*. Para limpar o destaque, recarregue a página.
 - **Imprimir N pedido(s) da lista** imprime todos os pedidos filtrados, um por folha.
 - Ao abrir um pedido: *Imprimir pedido*, *Marcar como "Em separação"* etc., ou *Cancelar pedido*.
   Também dá para voltar um passo, caso tenha clicado errado.

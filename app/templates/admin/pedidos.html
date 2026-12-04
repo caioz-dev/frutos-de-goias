@@ -3,12 +3,13 @@
 {% block conteudo %}
 <div class="cabecalho-pagina">
   <h1>Pedidos</h1>
-  <a class="botao" href="{{ url_for('admin.imprimir_filtrados', **filtros_ativos) }}" target="_blank" rel="noopener">
+  <a class="botao" href="{{ url_for('admin.imprimir_filtrados', **filtros_ativos) }}" target="_blank" rel="noopener"
+     data-atualizavel="imprimir">
     Imprimir {{ pedidos|length }} pedido(s) da lista
   </a>
 </div>
 
-<nav class="atalhos" aria-label="Atalhos de status">
+<nav class="atalhos" aria-label="Atalhos de status" data-atualizavel="atalhos">
   <a href="{{ url_for('admin.pedidos') }}" class="{% if not filtros.status %}ativo{% endif %}">Todos</a>
   {% for st in status_lista %}
   <a href="{{ url_for('admin.pedidos', status=st) }}" class="{% if filtros.status == st %}ativo{% endif %}">
@@ -46,10 +47,15 @@
   </div>
 </form>
 
+{# A lista se atualiza sozinha a cada 30 s (app.js), com os mesmos filtros
+   da URL. O aviso abaixo aparece quando chega pedido novo. #}
+<p class="alerta alerta--aviso aviso-novos" role="status" aria-live="polite" data-aviso-novos hidden></p>
+
+<div data-atualizavel="lista" data-auto-atualizar="30">
 {% if pedidos %}
 <ul class="lista-pedidos">
   {% for p in pedidos %}
-  <li class="cartao pedido-resumo">
+  <li class="cartao pedido-resumo" data-pedido-id="{{ p.id }}">
     <a href="{{ url_for('admin.pedido_detalhe', pedido_id=p.id) }}" class="pedido-resumo__link">
       <span class="pedido-resumo__numero">nº {{ p.id }}</span>
       <span class="status status--{{ p.status|classe_status }}">{{ p.status }}</span>
@@ -67,4 +73,5 @@
 {% else %}
 <p class="vazio">Nenhum pedido encontrado com esses filtros.</p>
 {% endif %}
+</div>
 {% endblock %}

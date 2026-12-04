@@ -65,6 +65,66 @@
     atualizar();
   });
 
+  // Lista de pedidos do dono: atualiza sozinha a cada N segundos.
+  // Busca a MESMA URL (com os filtros da barra de endereço), troca só as
+  // partes marcadas com data-atualizavel (lista, contadores e botão de
+  // imprimir) e não toca no formulário de filtros. Pedidos que não estavam
+  // na tela ganham destaque e um aviso discreto.
+  var listaAuto = document.querySelector("[data-auto-atualizar]");
+  if (listaAuto && window.fetch && window.DOMParser) {
+    var intervalo = (parseInt(listaAuto.dataset.autoAtualizar, 10) || 30) * 1000;
+    var aviso = document.querySelector("[data-aviso-novos]");
+    var tituloOriginal = document.title;
+    var conhecidos = {};
+    var destacados = {};
+    var qtdNovos = 0;
+    var ocupado = false;
+    var parado = false;
+
+    document.querySelectorAll("[data-pedido-id]").forEach(function (el) {
+      conhecidos[el.dataset.pedidoId] = true;
+    });
+
+    var atualizarLista = function () {
+      if (ocupado || parado || document.hidden) return;
+      ocupado = true;
+      fetch(window.location.href, { credentials: "same-origin", cache: "no-store" })
+        .then(function (r) {
+          // Sessão expirada: o servidor redireciona para o login. Para de
+          // atualizar; o próximo clique do dono leva ao login normalmente.
+          if (r.redirected || !r.ok) { parado = r.redirected; throw new Error("sem atualização"); }
+          return r.text();
+        })
+        .then(function (html) {
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          doc.querySelectorAll("[data-pedido-id]").forEach(function (el) {
+            var id = el.dataset.pedidoId;
+            if (!conhecidos[id]) { conhecidos[id] = true; destacados[id] = true; qtdNovos++; }
+            if (destacados[id]) el.classList.add("pedido-resumo--novo");
+          });
+          document.querySelectorAll("[data-atualizavel]").forEach(function (el) {
+            var novo = doc.querySelector('[data-atualizavel="' + el.dataset.atualizavel + '"]');
+            if (novo) el.replaceWith(document.importNode(novo, true));
+          });
+          if (qtdNovos && aviso) {
+            var hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            aviso.textContent = (qtdNovos === 1 ? "1 pedido novo chegou" : qtdNovos + " pedidos novos chegaram") +
+              " (destacados em laranja). Última atualização às " + hora + ".";
+            aviso.hidden = false;
+            document.title = "(" + qtdNovos + ") " + tituloOriginal;
+          }
+        })
+        .catch(function () { /* sem rede: tenta de novo no próximo ciclo */ })
+        .then(function () { ocupado = false; });
+    };
+
+    setInterval(atualizarLista, intervalo);
+    // Ao voltar para a aba (ou desbloquear o celular), atualiza na hora.
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) atualizarLista();
+    });
+  }
+
   // Botão de imprimir.
   document.querySelectorAll("[data-imprimir]").forEach(function (botao) {
     botao.addEventListener("click", function () { window.print(); });

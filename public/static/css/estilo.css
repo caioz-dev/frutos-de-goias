@@ -274,6 +274,9 @@ textarea { resize: vertical; }
 .pedido-resumo__inst, .pedido-resumo__link > span:nth-of-type(3), .pedido-resumo__meta { grid-column: 1 / -1; }
 .pedido-resumo__inst { font-size: 1.1rem; }
 .pedido-resumo__meta { font-size: .9rem; color: var(--texto-suave); }
+/* Pedido que chegou com a página aberta (atualização automática). */
+.pedido-resumo--novo { border-left-color: var(--laranja); box-shadow: 0 0 0 2px var(--laranja), var(--sombra); }
+.aviso-novos { font-size: .95rem; padding: .5rem .8rem; }
 
 .acoes-status { display: flex; flex-direction: column; gap: .5rem; }
 .acoes-status form { margin: 0; }

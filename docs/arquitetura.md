@@ -468,7 +468,8 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
 | `X-Content-Type-Options` | `nosniff` | o navegador não "adivinha" o tipo de arquivo |
 | `X-Frame-Options` | `DENY` | o site não pode ser aberto dentro de um iframe (clickjacking) |
 | `Referrer-Policy` | `same-origin` | o endereço das páginas não vaza para outros sites |
-| `Cache-Control` | `no-store` (só em `/admin`) | dados de clientes não ficam no cache do navegador |
+| `Cache-Control` | `no-store` em `/admin`; `no-cache` nas outras páginas; `public, max-age=31536000, immutable` em estáticos com `?v=` | dados de clientes não ficam no cache; páginas sempre conferidas com o servidor (ver 4.12) |
+| `Vercel-CDN-Cache-Control` | `no-store` nas páginas | a CDN da Vercel não guarda cópia das páginas (a Vercel consome o cabeçalho e não o repassa) |
 
 ### 4.11 Controle de acesso e privacidade dos clientes
 
@@ -484,14 +485,34 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
   ativo numa rede compartilhada. Erros inesperados mostram uma página genérica, sem detalhes
   internos.
 
-### 4.12 Limitações conhecidas (fora do escopo)
+### 4.12 Cache e atualização depois do deploy
+
+Objetivo: depois de cada deploy, qualquer aparelho vê a versão nova só abrindo ou recarregando a
+página, sem limpar cache.
+
+- **Páginas HTML** (`aplicar_cache` em `seguranca.py`): `Cache-Control: no-cache` (o navegador
+  pode guardar, mas sempre pergunta ao servidor antes de usar) e `no-store` na área do dono.
+  `Vercel-CDN-Cache-Control: no-store` garante que a CDN não sirva página antiga.
+- **CSS, JS e logo**: a função `estatico()` gera a URL com `?v=` = 12 primeiros caracteres do
+  SHA-256 do conteúdo do arquivo (calculado uma vez por processo em produção). Se o arquivo não
+  estiver acessível ao Python, usa `VERCEL_GIT_COMMIT_SHA`, que também muda a cada deploy.
+  Como a página é sempre fresca, ela sempre aponta para a versão atual; por isso é seguro dar
+  cache de 1 ano (`immutable`) a essas URLs. Na Vercel o cabeçalho vem do `vercel.json`, só
+  quando a URL tem `?v=`; sem `?v=` vale o padrão (revalidar sempre).
+- **Sem service worker e sem manifest**: nada no aparelho segura uma versão antiga.
+- **Lista de pedidos do dono**: `app.js` busca a mesma URL (com os filtros) a cada 30 s, troca
+  só os blocos marcados com `data-atualizavel` (lista, contadores e botão de imprimir) e
+  destaca os pedidos que não estavam na tela. Não há script embutido, então a CSP continua
+  `script-src 'self'`. Se a sessão expirar (redirecionamento para o login), a atualização para.
+
+### 4.13 Limitações conhecidas (fora do escopo)
 
 - Versão local: certificado autoassinado (ver 4.1).
 - O limitador considera o IP. Se várias pessoas acessarem por trás do mesmo roteador com NAT (ex.:
   Wi-Fi de uma escola), elas compartilham o contador.
 - Os arquivos de `public/static` são servidos pela CDN da Vercel e não recebem os cabeçalhos de
   `aplicar_cabecalhos` (só CSS, JS e imagem, sem dados de clientes; HSTS vale para o domínio a
-  partir de qualquer página HTML).
+  partir de qualquer página HTML). O cache deles é definido em `vercel.json`.
 - Plano gratuito do Neon: o banco "dorme" após alguns minutos sem uso, e a primeira requisição
   seguinte demora cerca de 1 segundo a mais.
 - O servidor embutido do Werkzeug (`servidor.py`) é só para o PC. Em produção quem atende é a

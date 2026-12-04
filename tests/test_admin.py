@@ -213,3 +213,15 @@ def test_editar_sabor_nao_altera_pedidos_antigos(client, app):
                 follow_redirects=True)
     html = client.get("/admin/pedidos/1").get_data(as_text=True)
     assert "Pequi" in html and "Pequi Novo" not in html
+
+
+def test_lista_de_pedidos_pronta_para_atualizar_sozinha(client, app):
+    enviar_pedido(app.test_client(), app)
+    login(client)
+    html = client.get("/admin/pedidos?status=Novo").get_data(as_text=True)
+    assert 'data-auto-atualizar="30"' in html
+    assert 'data-pedido-id="' in html
+    assert 'data-atualizavel="lista"' in html and 'data-atualizavel="atalhos"' in html
+    assert "data-aviso-novos" in html
+    # Nada de script embutido: a atualização vem do app.js (CSP script-src 'self').
+    assert html.count("<script") == 1 and '<script src="/static/js/app.js?v=' in html
