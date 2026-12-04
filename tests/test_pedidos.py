@@ -164,8 +164,9 @@ def test_consulta_bloqueia_apos_muitas_tentativas(client, app):
     assert resp.status_code == 429
 
 
-def test_migracao_libera_quantidades_ate_9999(app):
-    """Banco antigo (CHECK 1 a 99) passa a aceitar até 9999 ao rodar criar_tabelas."""
+def test_migracao_libera_quantidades_ate_9999(client, app):
+    """Banco antigo (CHECK 1 a 99) com pedidos reais passa a aceitar até 9999
+    ao rodar criar_tabelas (flask init-db), sem perder nem alterar nenhum dado."""
     from app.db import criar_tabelas
 
     with app.app_context():
@@ -173,13 +174,26 @@ def test_migracao_libera_quantidades_ate_9999(app):
         con.execute("ALTER TABLE itens_pedido DROP CONSTRAINT itens_pedido_quantidade_check")
         con.execute("ALTER TABLE itens_pedido ADD CONSTRAINT itens_pedido_quantidade_check "
                     "CHECK (quantidade BETWEEN 1 AND 99)")
+    assert enviar_pedido(client, app).status_code == 302  # pedido feito com a regra antiga
+    fotografia = ("SELECT p.id, p.instituicao, p.status, p.criado_em, i.nome_sabor, i.quantidade "
+                  "FROM pedidos p JOIN itens_pedido i ON i.pedido_id = p.id ORDER BY i.id")
+    with app.app_context():
+        con = get_db()
+        antes = con.execute(fotografia).fetchall()
+        sabores_antes = con.execute("SELECT * FROM sabores ORDER BY id").fetchall()
+        usuarios_antes = con.execute("SELECT * FROM usuarios ORDER BY id").fetchall()
         criar_tabelas(con)
         criar_tabelas(con)  # idempotente
+        assert con.execute(fotografia).fetchall() == antes
+        assert con.execute("SELECT * FROM sabores ORDER BY id").fetchall() == sabores_antes
+        assert con.execute("SELECT * FROM usuarios ORDER BY id").fetchall() == usuarios_antes
         regra = con.execute(
             "SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint "
             "WHERE conname = 'itens_pedido_quantidade_check'"
         ).fetchone()["d"]
+    assert len(antes) == 2
     assert "9999" in regra and "<= 99)" not in regra
+    assert enviar_pedido(client, app, **{f"qtd_{id_sabor(app, 'Pequi')}": "5000"}).status_code == 302
 
 
 def test_banco_recusa_quantidade_acima_de_9999(app):
