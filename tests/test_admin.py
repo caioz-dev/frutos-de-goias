@@ -92,6 +92,63 @@ def test_comando_criar_admin(app):
     assert curta.exit_code != 0
 
 
+def hash_do_admin(app):
+    return consulta(app, "SELECT senha_hash FROM usuarios WHERE usuario = %s", (ADMIN_USUARIO,))["senha_hash"]
+
+
+def test_trocar_senha_grava_so_o_hash(app):
+    nova = "nova-senha-bem-longa"
+    resultado = app.test_cli_runner().invoke(args=["trocar-senha"], input=f"{ADMIN_USUARIO}\n{nova}\n{nova}\n")
+    assert resultado.exit_code == 0, resultado.output
+    assert "trocada" in resultado.output
+    assert nova not in resultado.output  # não aparece na tela
+    guardado = hash_do_admin(app)
+    assert nova not in guardado
+    assert check_password_hash(guardado, nova)
+    assert not check_password_hash(guardado, ADMIN_SENHA)
+
+
+def test_trocar_senha_entra_com_a_nova(app, client):
+    nova = "outra-senha-com-12+"
+    app.test_cli_runner().invoke(args=["trocar-senha", "--usuario", ADMIN_USUARIO], input=f"{nova}\n{nova}\n")
+    assert login(client, senha=ADMIN_SENHA).status_code != 302
+    assert login(client, senha=nova).status_code == 302
+
+
+def test_trocar_senha_usuario_inexistente(app):
+    antes = hash_do_admin(app)
+    resultado = app.test_cli_runner().invoke(args=["trocar-senha"], input="fulano\n")
+    assert resultado.exit_code != 0
+    assert "não existe" in resultado.output
+    assert "Nova senha" not in resultado.output  # avisa antes de pedir a senha
+    assert hash_do_admin(app) == antes
+    assert consulta(app, "SELECT COUNT(*) AS n FROM usuarios WHERE usuario = 'fulano'")["n"] == 0
+
+
+def test_trocar_senha_exige_12_caracteres(app):
+    antes = hash_do_admin(app)
+    curta = "onze-chars!"  # 11
+    resultado = app.test_cli_runner().invoke(args=["trocar-senha", "--usuario", ADMIN_USUARIO], input=f"{curta}\n")
+    assert "pelo menos 12 caracteres" in resultado.output
+    assert resultado.exit_code != 0
+    assert hash_do_admin(app) == antes
+
+    # Depois do aviso, pergunta de novo; 12 caracteres já servem.
+    ok = "doze-chars!!"
+    resultado = app.test_cli_runner().invoke(args=["trocar-senha", "--usuario", ADMIN_USUARIO],
+                                             input=f"{curta}\n{ok}\n{ok}\n")
+    assert resultado.exit_code == 0, resultado.output
+    assert check_password_hash(hash_do_admin(app), ok)
+
+
+def test_trocar_senha_confirmacao_diferente_nao_grava(app):
+    antes = hash_do_admin(app)
+    resultado = app.test_cli_runner().invoke(args=["trocar-senha", "--usuario", ADMIN_USUARIO],
+                                             input="primeira-senha-xx\nsegunda-senha-yy\n")
+    assert resultado.exit_code != 0
+    assert hash_do_admin(app) == antes
+
+
 # ------------------------------------------------------------ pedidos
 
 def status_do_pedido(app, pedido_id=1):

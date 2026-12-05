@@ -175,6 +175,25 @@ flask criar-admin
 O comando pede usuário e senha (mínimo de 8 caracteres; a senha não aparece enquanto você digita).
 Rodar de novo com o mesmo usuário **redefine a senha**.
 
+#### Trocar a senha de um dono
+
+```powershell
+flask trocar-senha
+```
+
+Pede o nome do usuário e depois a nova senha duas vezes. A senha não aparece enquanto você
+digita e precisa ter **no mínimo 12 caracteres**; se for mais curta ou as duas não baterem, o
+comando avisa e pergunta de novo. Só o hash da senha é gravado. Se o usuário não existir, o
+comando avisa e não altera nada (para criar um usuário novo, use `flask criar-admin`).
+
+Para trocar a senha **no site publicado**, rode com a `DATABASE_URL` do Neon, como no deploy:
+
+```powershell
+$env:DATABASE_URL = "COLE-AQUI-A-URL-POOLED-DO-NEON"
+flask trocar-senha
+Remove-Item Env:DATABASE_URL
+```
+
 ### 9. Iniciar o servidor
 
 ```powershell
@@ -454,7 +473,7 @@ python -m pytest -v
 
 Eles cobrem, entre outros: criação de pedido válido; recusa de sabor indisponível, sabor
 inexistente e quantidade inválida; validação dos campos; área do dono bloqueada sem login; senha
-errada; bloqueio após 5 falhas (inclusive entre instâncias diferentes da aplicação, como no
+errada; troca de senha pelo terminal (mínimo de 12 caracteres, usuário inexistente, só o hash gravado); bloqueio após 5 falhas (inclusive entre instâncias diferentes da aplicação, como no
 serverless); limpeza dos registros antigos do limitador; IP real atrás do proxy e
 `X-Forwarded-For` forjado ignorado; CSRF ativo; HSTS só em produção; debug desligado e variáveis
 obrigatórias em produção; mudança de status; impressão; filtros; cabeçalhos de segurança; cookies

@@ -218,6 +218,9 @@ def registrar_filtros(app: Flask) -> None:
                 "Entregue": "entregue", "Cancelado": "cancelado"}.get(status, "")
 
 
+SENHA_MIN_TROCA = 12  # flask trocar-senha
+
+
 def registrar_comandos(app: Flask) -> None:
     @app.cli.command("init-db")
     def init_db():
@@ -250,3 +253,35 @@ def registrar_comandos(app: Flask) -> None:
             )
             msg = f"Usuário '{usuario}' criado."
         click.echo(msg)
+
+    @app.cli.command("trocar-senha")
+    @click.option("--usuario", prompt="Usuário", help="Usuário do dono que vai trocar a senha.")
+    def trocar_senha(usuario: str):
+        """Troca a senha de um usuário existente da área do dono.
+
+        A nova senha é pedida duas vezes, sem aparecer na tela, e nunca é aceita
+        como argumento (ficaria no histórico do terminal)."""
+        usuario = usuario.strip()
+        con = db.get_db()
+        existente = con.execute("SELECT id FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
+        if not existente:
+            raise click.ClickException(
+                f"O usuário '{usuario}' não existe. Nada foi alterado. "
+                "Para criar um usuário novo, use: flask criar-admin"
+            )
+
+        def validar(senha: str) -> str:
+            if len(senha) < SENHA_MIN_TROCA:
+                # UsageError faz o click mostrar o aviso e perguntar de novo.
+                raise click.UsageError(f"A senha deve ter pelo menos {SENHA_MIN_TROCA} caracteres.")
+            return senha
+
+        senha = click.prompt(
+            "Nova senha", hide_input=True, confirmation_prompt="Repita a nova senha", value_proc=validar
+        )
+        # Guarda apenas o HASH (scrypt + salt aleatório), nunca a senha em si.
+        con.execute(
+            "UPDATE usuarios SET senha_hash = %s WHERE id = %s",
+            (generate_password_hash(senha), existente["id"]),
+        )
+        click.echo(f"Senha do usuário '{usuario}' trocada.")

@@ -120,7 +120,7 @@ PythonAnywhere, e toda a configuração vem de variáveis de ambiente.
 | `wsgi.py` | Ponto de entrada em produção: `app = create_app()` (Vercel, gunicorn, PythonAnywhere) |
 | `servidor.py` | Desenvolvimento local: cria o contexto TLS (`ssl.SSLContext`, mínimo TLS 1.2), carrega o certificado e inicia o servidor em `0.0.0.0` |
 | `gerar_certificado.py` | Gera chave RSA 2048 e certificado X.509 autoassinado (SHA-256) com SAN para `localhost`, `127.0.0.1` e IP da rede |
-| `app/__init__.py` | Fábrica da aplicação: lê a configuração (variáveis de ambiente ou `.env`), aplica as exigências de produção, `ProxyFix`, cookies e CSRF, registra rotas, erros e os comandos `flask init-db` e `flask criar-admin` |
+| `app/__init__.py` | Fábrica da aplicação: lê a configuração (variáveis de ambiente ou `.env`), aplica as exigências de produção, `ProxyFix`, cookies e CSRF, registra rotas, erros e os comandos `flask init-db`, `flask criar-admin` e `flask trocar-senha` |
 | `app/seguranca.py` | Cabeçalhos HTTP de segurança (HSTS em produção), decorador `login_obrigatorio`, limitador de tentativas no banco, validação das entradas |
 | `app/rotas_publicas.py` | Rotas abertas ao público |
 | `app/rotas_admin.py` | Rotas da área do dono (exigem login) |
@@ -307,7 +307,7 @@ A tabela resume os mecanismos. Cada um é detalhado em seguida.
 |---|---|---|---|
 | 1 | HTTPS/TLS 1.2+ e HSTS | Espionagem e alteração dos dados na rede | Vercel (produção); `servidor.py`, `gerar_certificado.py` (PC) |
 | 2 | Segredos em variáveis de ambiente | Vazamento de chaves pelo código-fonte | painel da Vercel / `.env`, `app/__init__.py` |
-| 3 | Senha com hash | Vazamento do banco expor senhas | `rotas_admin.py`, comando `criar-admin` |
+| 3 | Senha com hash | Vazamento do banco expor senhas | `rotas_admin.py`, comandos `criar-admin` e `trocar-senha` |
 | 4 | Sessão com cookie seguro | Roubo de sessão, CSRF | `app/__init__.py` |
 | 5 | Proteção CSRF | Site externo enviar formulários em nome do usuário | Flask-WTF, todos os formulários |
 | 6 | Limite de tentativas (no banco, por IP real) | Adivinhação de senha (força bruta) | `seguranca.py`, `ProxyFix` em `app/__init__.py`, rotas |
@@ -366,7 +366,8 @@ bancos `*.db` antigos também ficam fora do git.
 
 ### 4.3 Senhas guardadas apenas como hash
 
-O comando `flask criar-admin` pede a senha no terminal (sem exibi-la e com confirmação) e grava só
+Os comandos `flask criar-admin` e `flask trocar-senha` pedem a senha no terminal (sem exibi-la e
+com confirmação; no `trocar-senha`, mínimo de 12 caracteres e só para usuário existente) e gravam só
 o resultado de `werkzeug.security.generate_password_hash`, que usa **scrypt** com **salt
 aleatório**. No login, `check_password_hash` refaz o cálculo e compara em tempo constante. Mesmo
 que o arquivo do banco vaze, as senhas não aparecem.
