@@ -138,6 +138,7 @@ erDiagram
         int id PK "identity"
         text usuario UK
         text senha_hash "hash scrypt, nunca a senha"
+        text sessao_token "muda na troca de senha e no logout"
         timestamptz criado_em
     }
     SABORES {
@@ -205,7 +206,7 @@ de tentativas (seção 4.6).
 | Método | Rota | Login | Descrição |
 |---|---|---|---|
 | GET/POST | `/admin/login` | não | Tela e verificação de login (com limite de tentativas) |
-| POST | `/admin/logout` | sim | Encerra a sessão |
+| POST | `/admin/logout` | sim | Encerra as sessões do usuário em todos os aparelhos |
 | GET | `/admin/` | sim | Redireciona para a lista de pedidos |
 | GET | `/admin/pedidos` | sim | Lista (mais recentes primeiro) com filtros `status`, `data_pedido`, `data_retirada`, `instituicao` |
 | GET | `/admin/pedidos/<id>` | sim | Detalhe do pedido e botões de status |
@@ -384,7 +385,13 @@ A sessão do Flask é um cookie **assinado** com a `SECRET_KEY`. Ele está confi
 - **`HttpOnly`**: JavaScript da página não consegue lê-lo. Mesmo um eventual XSS não rouba a sessão.
 - **`SameSite=Lax`**: o navegador não envia o cookie em POSTs vindos de outros sites (defesa
   extra contra CSRF).
-- **Expiração** de 8 horas após o login.
+- **Expiração** de 8 horas após o login, mesmo com o painel em uso.
+
+A cada requisição da área do dono, `sessao_valida()` consulta a tabela `usuarios`. A sessão é
+recusada se o usuário foi apagado ou se o `sessao_token` do cookie não é mais o do banco. Os
+comandos `flask trocar-senha` e `flask criar-admin` (ao redefinir a senha) geram outro
+`sessao_token`, o que derruba na hora as sessões abertas daquele usuário. O logout faz o mesmo: sair
+em um aparelho encerra a sessão em todos, e uma cópia do cookie deixa de valer.
 
 No login, a sessão anterior é **descartada** (`session.clear()`) antes de gravar o usuário, o que
 evita fixação de sessão. O logout é um POST com CSRF, para que um link externo não consiga

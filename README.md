@@ -186,6 +186,8 @@ digita e precisa ter **no mínimo 12 caracteres**; se for mais curta ou as duas 
 comando avisa e pergunta de novo. Só o hash da senha é gravado. Se o usuário não existir, o
 comando avisa e não altera nada (para criar um usuário novo, use `flask criar-admin`).
 
+Trocar a senha encerra na hora as sessões abertas desse usuário.
+
 Para trocar a senha **no site publicado**, rode com a `DATABASE_URL` do Neon, como no deploy:
 
 ```powershell

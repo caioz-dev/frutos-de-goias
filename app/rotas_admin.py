@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import STATUS
@@ -10,7 +10,8 @@ from .db import agora, get_db
 from .horario import FUSO_NOME, hoje
 from .rotas_publicas import agrupar_por_categoria, carregar_sabores, sem_acento
 from .seguranca import (
-    LIMITES, destino_seguro, limitador_login, login_obrigatorio, texto,
+    LIMITES, destino_seguro, encerrar_sessoes, iniciar_sessao, limitador_login, login_obrigatorio,
+    sessao_valida, texto,
 )
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -53,7 +54,7 @@ _HASH_FICTICIO = generate_password_hash("senha-ficticia-para-tempo-constante")
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
-    if session.get("usuario_id"):
+    if sessao_valida():
         return redirect(url_for("admin.pedidos"))
 
     proximo = destino_seguro(request.args.get("next"))
@@ -68,7 +69,9 @@ def login():
 
     usuario = texto(request.form.get("usuario"))[:40]
     senha = request.form.get("senha", "")[:200]
-    row = get_db().execute("SELECT id, usuario, senha_hash FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
+    row = get_db().execute(
+        "SELECT id, usuario, senha_hash, sessao_token FROM usuarios WHERE usuario = %s", (usuario,)
+    ).fetchone()
 
     # check_password_hash recalcula o hash da senha digitada com o mesmo salt
     # e compara em tempo constante.
@@ -79,11 +82,7 @@ def login():
         return render_template("admin/login.html", proximo=proximo), 401
 
     limitador_login.registrar_sucesso(ip)
-    # Limpa a sessão anterior antes de autenticar (evita fixação de sessão).
-    session.clear()
-    session["usuario_id"] = row["id"]
-    session["usuario"] = row["usuario"]
-    session.permanent = True  # expira em 8 horas (PERMANENT_SESSION_LIFETIME)
+    iniciar_sessao(row)
     return redirect(destino_seguro(request.form.get("next")) or url_for("admin.pedidos"))
 
 
@@ -91,7 +90,7 @@ def login():
 @login_obrigatorio
 def logout():
     # POST (com CSRF) para que um link externo não consiga deslogar o dono.
-    session.clear()
+    encerrar_sessoes()
     flash("Você saiu da área do dono.", "ok")
     return redirect(url_for("admin.login"))
 

@@ -149,6 +149,101 @@ def test_trocar_senha_confirmacao_diferente_nao_grava(app):
     assert hash_do_admin(app) == antes
 
 
+# ------------------------------------------------------------ sessão x banco
+
+def assert_sessao_recusada(client):
+    """A requisição volta para o login e o cookie deixa de ter o usuário."""
+    resp = client.get("/admin/pedidos")
+    assert resp.status_code == 302 and "/admin/login" in resp.headers["Location"]
+    with client.session_transaction() as sessao:
+        assert "usuario_id" not in sessao
+    assert client.get("/admin/login").status_code == 200  # sem laço de redirecionamento
+
+
+def test_usuario_apagado_perde_o_acesso_na_hora(client, app):
+    login(client)
+    assert client.get("/admin/pedidos").status_code == 200
+    with app.app_context():
+        get_db().execute("DELETE FROM usuarios WHERE usuario = %s", (ADMIN_USUARIO,))
+    assert_sessao_recusada(client)
+
+
+@pytest.mark.parametrize("comando", ["trocar-senha", "criar-admin"])
+def test_trocar_a_senha_derruba_sessoes_abertas(client, app, comando):
+    login(client)
+    assert client.get("/admin/pedidos").status_code == 200
+    nova = "nova-senha-bem-longa"
+    resultado = app.test_cli_runner().invoke(args=[comando, "--usuario", ADMIN_USUARIO], input=f"{nova}\n{nova}\n")
+    assert resultado.exit_code == 0, resultado.output
+    assert_sessao_recusada(client)
+    assert login(client, senha=nova).status_code == 302
+    assert client.get("/admin/pedidos").status_code == 200
+
+
+def test_logout_invalida_copia_do_cookie(client, app):
+    """Quem copiou o cookie antes do logout não pode continuar usando-o."""
+    app.test_cli_runner().invoke(args=["criar-admin", "--usuario", "maria", "--senha", "outra-senha-forte"])
+    maria = app.test_client()
+    login(maria, usuario="maria", senha="outra-senha-forte")
+    login(client)
+    copia = app.test_client()
+    with client.session_transaction() as sessao:
+        dados = dict(sessao)
+    with copia.session_transaction() as sessao:
+        sessao.update(dados)
+    assert copia.get("/admin/pedidos").status_code == 200
+
+    client.post("/admin/logout", data={"csrf_token": token_csrf(client, "/admin/pedidos")})
+    assert_sessao_recusada(copia)
+    assert maria.get("/admin/pedidos").status_code == 200  # outro usuário não é afetado
+    assert login(client).status_code == 302
+    assert client.get("/admin/pedidos").status_code == 200
+
+
+def test_post_com_sessao_revogada_nao_altera_nada(client, app):
+    enviar_pedido(app.test_client(), app)
+    login(client)
+    token = token_csrf(client, "/admin/pedidos/1")
+    with app.app_context():
+        get_db().execute("DELETE FROM usuarios")
+    resp = client.post("/admin/pedidos/1/status", data={"status": "Em separação", "csrf_token": token})
+    assert resp.status_code == 302 and "/admin/login" in resp.headers["Location"]
+    assert consulta(app, "SELECT status FROM pedidos WHERE id = 1")["status"] == "Novo"
+
+
+def test_trocar_a_senha_de_um_nao_derruba_o_outro(client, app):
+    runner = app.test_cli_runner()
+    runner.invoke(args=["criar-admin", "--usuario", "maria", "--senha", "outra-senha-forte"])
+    login(client)
+    runner.invoke(args=["trocar-senha", "--usuario", "maria"], input="nova-senha-maria\nnova-senha-maria\n")
+    assert client.get("/admin/pedidos").status_code == 200
+
+
+def test_sessao_expira_8_horas_apos_o_login_mesmo_em_uso(client, monkeypatch):
+    """Usar o painel não pode adiar o fim da sessão para sempre."""
+    import time
+    inicio = time.time()
+    login(client)
+    for horas in (3, 6, 7.9):
+        monkeypatch.setattr(time, "time", lambda h=horas: inicio + h * 3600)
+        assert client.get("/admin/pedidos").status_code == 200, horas
+    monkeypatch.setattr(time, "time", lambda: inicio + 8.1 * 3600)
+    assert_sessao_recusada(client)
+
+
+def test_migracao_cria_token_de_sessao_em_banco_antigo(app):
+    from app.db import criar_tabelas
+    with app.app_context():
+        con = get_db()
+        con.execute("ALTER TABLE usuarios DROP COLUMN sessao_token")
+        con.execute("INSERT INTO usuarios (usuario, senha_hash) VALUES ('maria', 'x')")
+        criar_tabelas(con)
+        tokens = [r["sessao_token"] for r in con.execute("SELECT sessao_token FROM usuarios")]
+        assert len(tokens) == 2 and all(tokens) and tokens[0] != tokens[1]
+        criar_tabelas(con)  # rodar de novo não derruba sessões
+        assert {r["sessao_token"] for r in con.execute("SELECT sessao_token FROM usuarios")} == set(tokens)
+
+
 # ------------------------------------------------------------ pedidos
 
 def status_do_pedido(app, pedido_id=1):

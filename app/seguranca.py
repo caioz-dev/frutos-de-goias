@@ -12,6 +12,7 @@ certificado gerado por gerar_certificado.py no desenvolvimento local.
 """
 
 import re
+import time
 from datetime import date
 from functools import wraps
 from urllib.parse import urlsplit
@@ -90,12 +91,54 @@ def aplicar_cabecalhos(resposta):
 # --------------------------------------------------------------------------
 
 
+def iniciar_sessao(usuario) -> None:
+    """Grava o usuário autenticado (linha da tabela usuarios) na sessão."""
+    # Limpa a sessão anterior antes de autenticar (evita fixação de sessão).
+    session.clear()
+    session["usuario_id"] = usuario["id"]
+    session["usuario"] = usuario["usuario"]
+    session["sessao_token"] = usuario["sessao_token"]
+    session["login_em"] = int(time.time())
+    session.permanent = True
+
+
+def sessao_valida() -> bool:
+    """Confere a sessão com o banco; se não valer mais, apaga-a.
+
+    O cookie sozinho não basta: o usuário pode ter sido apagado ou trocado a
+    senha depois do login. O prazo conta a partir do login (login_em), porque
+    o Flask renova a validade do cookie a cada resposta.
+    """
+    usuario_id = session.get("usuario_id")
+    if usuario_id is None:
+        return False
+    prazo = current_app.permanent_session_lifetime.total_seconds()
+    if time.time() - session.get("login_em", 0) < prazo:
+        row = get_db().execute("SELECT sessao_token FROM usuarios WHERE id = %s", (usuario_id,)).fetchone()
+        if row and row["sessao_token"] == session.get("sessao_token"):
+            return True
+    session.clear()
+    return False
+
+
+def encerrar_sessoes() -> None:
+    """Logout: troca o sessao_token e apaga a sessão deste navegador.
+
+    Apagar só o cookie não invalidaria uma cópia dele. Como o token é por
+    usuário, isto encerra as sessões dele em todos os aparelhos.
+    """
+    get_db().execute(
+        "UPDATE usuarios SET sessao_token = gen_random_uuid()::text WHERE id = %s", (session["usuario_id"],)
+    )
+    session.clear()
+
+
 def login_obrigatorio(view):
-    """Decorador: redireciona para o login se o usuário não estiver logado."""
+    """Decorador: redireciona para o login se não houver uma sessão válida."""
 
     @wraps(view)
     def envolvida(*args, **kwargs):
-        if session.get("usuario_id") is None:
+        if not sessao_valida():
             flash("Faça login para acessar a área do dono.", "aviso")
             return redirect(url_for("admin.login", next=request.full_path))
         return view(*args, **kwargs)

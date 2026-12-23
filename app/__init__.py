@@ -221,6 +221,14 @@ def registrar_filtros(app: Flask) -> None:
 SENHA_MIN_TROCA = 12  # flask trocar-senha
 
 
+def gravar_senha(con, usuario_id: int, senha_hash: str) -> None:
+    """Grava o hash novo e troca o sessao_token, o que derruba as sessões abertas."""
+    con.execute(
+        "UPDATE usuarios SET senha_hash = %s, sessao_token = gen_random_uuid()::text WHERE id = %s",
+        (senha_hash, usuario_id),
+    )
+
+
 def registrar_comandos(app: Flask) -> None:
     @app.cli.command("init-db")
     def init_db():
@@ -244,7 +252,7 @@ def registrar_comandos(app: Flask) -> None:
         senha_hash = generate_password_hash(senha)
         existente = con.execute("SELECT id FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
         if existente:
-            con.execute("UPDATE usuarios SET senha_hash = %s WHERE id = %s", (senha_hash, existente["id"]))
+            gravar_senha(con, existente["id"], senha_hash)
             msg = f"Senha do usuário '{usuario}' redefinida."
         else:
             con.execute(
@@ -280,8 +288,5 @@ def registrar_comandos(app: Flask) -> None:
             "Nova senha", hide_input=True, confirmation_prompt="Repita a nova senha", value_proc=validar
         )
         # Guarda apenas o HASH (scrypt + salt aleatório), nunca a senha em si.
-        con.execute(
-            "UPDATE usuarios SET senha_hash = %s WHERE id = %s",
-            (generate_password_hash(senha), existente["id"]),
-        )
+        gravar_senha(con, existente["id"], generate_password_hash(senha))
         click.echo(f"Senha do usuário '{usuario}' trocada.")
