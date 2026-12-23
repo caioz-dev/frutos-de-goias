@@ -44,5 +44,15 @@ CREATE TABLE IF NOT EXISTS itens_pedido (
     quantidade  INTEGER NOT NULL CHECK (quantidade BETWEEN 1 AND 99)
 );
 
+-- Registro de ações administrativas (login, logout, pedidos e sabores).
+CREATE TABLE IF NOT EXISTS auditoria (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id  INTEGER REFERENCES usuarios (id) ON DELETE SET NULL,
+    acao        TEXT    NOT NULL,
+    detalhe     TEXT    NOT NULL DEFAULT '',
+    criado_em   TEXT    NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_pedidos_criado ON pedidos (criado_em);
+CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria (criado_em);
 CREATE INDEX IF NOT EXISTS idx_itens_pedido ON itens_pedido (pedido_id);

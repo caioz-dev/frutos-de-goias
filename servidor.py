@@ -8,10 +8,13 @@ Toda a comunicação navegador <-> servidor passa por TLS (HTTPS), usando o
 certificado gerado por gerar_certificado.py.
 """
 
+import asyncio
 import os
-import ssl
 import sys
 from pathlib import Path
+
+from hypercorn.asyncio import serve
+from hypercorn.config import Config
 
 from app import PASTA_PROJETO, create_app
 from gerar_certificado import ip_da_rede_local
@@ -36,15 +39,13 @@ def main() -> None:
     print(" Para parar: Ctrl+C")
     print("=" * 60)
 
-    # Contexto TLS do módulo ssl (biblioteca padrão). Só aceita TLS 1.2 ou
-    # superior; versões antigas (SSLv3, TLS 1.0/1.1) têm falhas conhecidas.
-    contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    contexto.minimum_version = ssl.TLSVersion.TLSv1_2
-    contexto.load_cert_chain(certfile=str(cert), keyfile=str(chave))
-
-    # debug=False: o modo debug permite executar código pelo navegador e
-    # nunca deve ficar ligado em uma rede compartilhada.
-    app.run(host="0.0.0.0", port=porta, ssl_context=contexto, debug=False)
+    # Servidor de produção Hypercorn (não usa o servidor de desenvolvimento do Flask).
+    # TLS 1.2+ é exigido pelo contexto padrão do Python moderno; nunca use debug aqui.
+    config = Config()
+    config.bind = [f"0.0.0.0:{porta}"]
+    config.certfile = str(cert)
+    config.keyfile = str(chave)
+    asyncio.run(serve(app, config))
 
 
 if __name__ == "__main__":

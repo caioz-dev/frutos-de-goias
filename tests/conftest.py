@@ -27,7 +27,7 @@ TELEFONE = "(62) 98123-4567"
 def app(tmp_path):
     app = create_app({
         "TESTING": True,
-        "SECRET_KEY": "chave-so-para-testes",
+        "SECRET_KEY": "chave-so-para-testes-com-32-caracteres",
         "DATABASE": str(tmp_path / "teste.db"),
         # O cliente de testes usa http://; em produção o cookie é Secure (há
         # um teste específico verificando isso).

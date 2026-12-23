@@ -14,7 +14,7 @@ from flask import Flask, render_template, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.security import generate_password_hash
 
-from . import db
+from . import db, protecao
 from .seguranca import aplicar_cabecalhos
 
 PASTA_PROJETO = Path(__file__).resolve().parent.parent
@@ -51,10 +51,11 @@ def create_app(config_extra: dict | None = None) -> Flask:
     if config_extra:
         app.config.update(config_extra)
 
-    if not app.config["SECRET_KEY"] or app.config["SECRET_KEY"] == "troque-esta-chave":
+    chave = app.config["SECRET_KEY"]
+    if not chave or chave == "troque-esta-chave" or len(chave) < 32:
         raise RuntimeError(
-            "SECRET_KEY não configurada. Copie .env.example para .env e gere uma chave com:\n"
-            '  python -c "import secrets; print(secrets.token_hex(32))"'
+            "SECRET_KEY ausente ou fraca. Use pelo menos 32 caracteres.\n"
+            'Gere uma com: python -c "import secrets; print(secrets.token_hex(32))"'
         )
 
     db.init_app(app)
@@ -64,6 +65,7 @@ def create_app(config_extra: dict | None = None) -> Flask:
     csrf.init_app(app)
 
     app.after_request(aplicar_cabecalhos)
+    protecao.init_app(app)
 
     from .rotas_admin import bp as bp_admin
     from .rotas_publicas import bp as bp_publico
