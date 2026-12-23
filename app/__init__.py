@@ -1,6 +1,6 @@
 """FÃ¡brica da aplicaÃ§Ã£o Flask da sorveteria Frutos de GoiÃ¡s.
 
-Aqui estÃ£o ligadas as peÃ§as: configuraÃ§Ã£o (.env ou variÃ¡veis de ambiente da
+Aqui sÃ£o ligadas as peÃ§as: configuraÃ§Ã£o (.env ou variÃ¡veis de ambiente da
 hospedagem), banco, proteÃ§Ã£o CSRF, cookies de sessÃ£o seguros, cabeÃ§alhos de
 seguranÃ§a, proxy confiÃ¡vel e as rotas.
 
@@ -57,8 +57,231 @@ def create_app(config_extra: dict | None = None) -> Flask:
 
     # Arquivos estÃ¡ticos (CSS, JS, logo) ficam em public/static/. Na Vercel a
     # pasta public/ Ã© servida direto pela CDN, sem passar pelo Python; no PC
-    # (ou em outra hospedagem) o °ìÜš[È›\ÚÈÙ\™HHY\ÛXH\İKˆ\ÈT“ÂˆÈğèÛÈYİXZ\È›ÜÈÚ\ÈØ\ÛÜÎˆÜİ]XËØÜÜËÙ\İ[Ë˜ÜÜÈ]Ë‚ˆ\H›\ÚÊ×Û˜[YW×Ëİ]X×Ù›Û\\İŠTÕWÔ“Ò‘UÈÈœX›XÈˆÈœİ]XÈŠKİ]X×İ\›Ü]H‹Üİ]XÈŠB‚ˆÚ]™HHÜË™[š\›Û‹™Ù]
-”ÑPÔ‘UÒÑVH‹ˆŠBˆ\˜ÛÛ™šYË\]Jˆ“ÑPĞSÏY[WÜ›ÙXØ[Ê
-Kˆ“ÖWĞÓÓ‘’PU‘S\›ŞY\×ØÛÛ™šX]™Z\Ê
-KˆÑPÔ‘UÒÑVOXÚ]™KˆÈ[™\™péÛÈÈÜİÜ™TÔS^ˆÜİÜ™\Ü[‹Ëİ\İX\š[ÎœÙ[šPÜİØ˜[˜ÛÏÜÜÛ[ÙO\™\]Z\™BˆUPTÑWÕT“[ÜË™[š\›Û‹™Ù]
-‘UPTÑWÕT“‹ˆŠKˆÈKKKHÛÛÚÚYHH6W7<:6òÒÒÒĞ¢26V7W&S¢òæfVvF÷"<;2Vçf–ò6öö¶–R÷"…EE2à¢2‡GGöæÇ“¢¦f67&—BF:v–æì:6ò6öç6VwVRÆW"ò6öö¶–R‡&÷FVvR6öçG&…52’à¢26ÖU6—FSÔÆƒ¢ò6öö¶–Rì:6ò6ö×æ†õ5G2f–æF÷2FR÷WG&÷26—FW2†§VF6öçG&55$b’à¢4U54”ôåô4ôô´”Uõ4T5U$SÕG'VRÀ¢4U54”ôåô4ôô´”Uô…EEôäÅ“ÕG'VRÀ¢4U54”ôåô4ôô´”Uõ4ÔU4•DSÒ$Æ‚"À¢4U54”ôåô4ôô´”UôäÔSÒ'6W76õ÷6÷'fWFW&–"À¢U$ÔäTåEõ4U54”ôåôÄ”dUD”ÔS×F–ÖVFVÇF††÷W'3Ó‚’À¢2ÒÒÒÒ55$b„fÆ6²ÕuDb’ÒÒÒĞ¢uDeô55$eõD”ÔUôÄ”Ô•CÔæöæRÂ2òFö¶VâfÆRVçVçFòGW&"6W7<:6ğ¢2Æ–Ö—FòFÖæ†òFò6÷'òF2&WV—6œ:|;VW2†æVæ‡VÒf÷&×VÌ:&–ò76F—76ò’à¢Ô…ô4ôåDTåEôÄTäuDƒÓcB¢#BÀ¢¢–b6öæf–uöW‡G& ¢æ6öæf–rçWFFR†6öæf–uöW‡G& ¢6†fRÒæ6öæf–u²%4T5$UEô´U’%Ğ¢–bæ÷B6†fR÷"6†fRÓÒ'G&÷VRÖW7FÖ6†fR"÷"ÆVâ†6†fR’Â3# ¢&—6R'VçF–ÖTW'&÷"€¢%4T5$UEô´U’W6VçFR÷Rg&6âW6RVÆòÖVæ÷23"6&7FW&W2ñ¸ˆ(€€€€€€€€€€€€•É”Õµ„½´èÁåÑ¡½¸€µŒ€‰¥µÁ½ÉĞÍ•É•ÑÌìÁÉ¥¹Ğ¡Í•É•ÑÌ¹Ñ½­•¹}¡•à ÌÈ¤¤ˆœ(€€€€€€€€¤(€€€¥˜¹½Ğ…ÁÀ¹½¹™¥l‰Q	M}UI0‰tè(€€€€€€€É…¥Í”IÕ¹Ñ¥µ•ÉÉ½È (€€€€€€€€€€€€‰Q	M}UI0»¼½¹™¥ÕÉ…‘„¸%¹™½Éµ”¼•¹‘•É—¼‘¼A½ÍÑÉ•ME0¹¼€¹•¹Ø€ˆ(€€€€€€€€€€€€ˆ¡½Ô¹…ÌÙ…É§…Ù•¥Ì‘”…µ‰¥•¹Ñ”‘„¡½ÍÁ•‘…•´¤¸Y•©„¼I5¸ˆ(€€€€€€€€¤(€€€¥˜…ÁÀ¹½¹™¥l‰AI=U<‰tè(€€€€€€€€Œ´ÁÉ½‘×Ÿ¼¼µ½‘¼‘•‰Õœ™¥„M5AI‘•Í±¥…‘¼è•±”Á•Éµ¥Ñ”•á•ÕÑ…È(€€€€€€€€ŒÍ‘¥¼Á•±¼¹…Ù•…‘½È”µ½ÍÑÉ„‘•Ñ…±¡•Ì¥¹Ñ•É¹½Ì¹½Ì•ÉÉ½Ì¸(€€€€€€€…ÁÀ¹½¹™¥l‰	U‰t€ô…±Í”(€€€€€€€…ÁÀ¹‘•‰Õœ€ô…±Í”((€€€€ŒÑË…Ì‘”Õ´ÁÉ½áä€¡Y•É•°°I•¹‘•È¸¸¸¤°¼%@‘¼±¥•¹Ñ”¡•„¹¼(€€€€Œ…‰—…±¡¼`µ½Éİ…É‘•µ½È¸<AÉ½áå¥àÏÌ½¹™¥„¹¼»éµ•É¼‘”ÁÉ½á¥•Ì(€€€€Œ½¹™¥ÕÉ…‘¼°½¹Ñ…¹‘¼‘”ÑË…ÌÁ…É„™É•¹Ñ”ì½´€À¼…‰—…±¡¼ƒ¤¥¹½É…‘¼(€€€€Œ”Ù…±”¼%@‘„½¹•ã¼¸ƒ$•ÍÍ”%@ÅÕ”¼±¥µ¥Ñ…‘½È‘”Ñ•¹Ñ…Ñ¥Ù…ÌÕÍ„¸(€€€ÁÉ½á¥•Ì€ô…ÁÀ¹½¹™¥l‰AI=ae}=9%Y0‰t
+    # (ou em outra hospedagem) o prÃ³prio Flask serve a mesma pasta. As URLs
+    # sÃ£o iguais nos dois casos: /static/css/estilo.css etc.
+    app = Flask(__name__, static_folder=str(PASTA_PROJETO / "public" / "static"), static_url_path="/static")
+
+    chave = os.environ.get("SECRET_KEY", "")
+    app.config.update(
+        PRODUCAO=em_producao(),
+        PROXY_CONFIAVEL=proxies_confiaveis(),
+        SECRET_KEY=chave,
+        # EndereÃ§o do PostgreSQL, ex.: postgresql://usuario:senha@host/banco?sslmode=require
+        DATABASE_URL=os.environ.get("DATABASE_URL", ""),
+        # ---- Cookie de sessÃ£o ----
+        # Secure: o navegador sÃ³ envia o cookie por HTTPS.
+        # HttpOnly: JavaScript da pÃ¡gina nÃ£o consegue ler o cookie (protege contra XSS).
+        # SameSite=Lax: o cookie nÃ£o acompanha POSTs vindos de outros sites (ajuda contra CSRF).
+        SESSION_COOKIE_SECURE=True,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_NAME="sessao_sorveteria",
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        # ---- CSRF (Flask-WTF) ----
+        WTF_CSRF_TIME_LIMIT=None,  # o token vale enquanto durar a sessÃ£o
+        # Limita o tamanho do corpo das requisiÃ§Ãµes (nenhum formulÃ¡rio passa disso).
+        MAX_CONTENT_LENGTH=64 * 1024,
+    )
+    if config_extra:
+        app.config.update(config_extra)
+
+    if not app.config["SECRET_KEY"] or app.config["SECRET_KEY"] == "troque-esta-chave":
+        raise RuntimeError(
+            "SECRET_KEY nÃ£o configurada. Copie .env.example para .env e gere uma chave com:\n"
+            '  python -c "import secrets; print(secrets.token_hex(32))"'
+        )
+    if not app.config["DATABASE_URL"]:
+        raise RuntimeError(
+            "DATABASE_URL nÃ£o configurada. Informe o endereÃ§o do PostgreSQL no .env "
+            "(ou nas variÃ¡veis de ambiente da hospedagem). Veja o README."
+        )
+    if app.config["PRODUCAO"]:
+        # Em produÃ§Ã£o o modo debug fica SEMPRE desligado: ele permite executar
+        # cÃ³digo pelo navegador e mostra detalhes internos nos erros.
+        app.config["DEBUG"] = False
+        app.debug = False
+        if len(app.config["SECRET_KEY"]) < 32:
+            raise RuntimeError("Em produÃ§Ã£o a SECRET_KEY precisa ter pelo menos 32 caracteres.")
+
+    # AtrÃ¡s de um proxy (Vercel, Render...), o IP do cliente chega no
+    # cabeÃ§alho X-Forwarded-For. O ProxyFix sÃ³ confia no nÃºmero de proxies
+    # configurado, contando de trÃ¡s para frente; com 0 o cabeÃ§alho Ã© ignorado
+    # e vale o IP da conexÃ£o. Ã‰ esse IP que o limitador de tentativas usa.
+    proxies = app.config["PROXY_CONFIAVEL"]
+    if proxies:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
+
+    db.init_app(app)
+
+    # ProteÃ§Ã£o CSRF em TODOS os formulÃ¡rios POST: cada formulÃ¡rio leva um token
+    # secreto ligado Ã  sessÃ£o; requisiÃ§Ãµes sem o token correto sÃ£o recusadas.
+    csrf.init_app(app)
+
+    app.after_request(aplicar_cabecalhos)
+
+    from .rotas_admin import bp as bp_admin
+    from .rotas_publicas import bp as bp_publico
+
+    app.register_blueprint(bp_publico)
+    app.register_blueprint(bp_admin)
+
+    registrar_erros(app)
+    registrar_filtros(app)
+    registrar_comandos(app)
+    return app
+
+
+def registrar_erros(app: Flask) -> None:
+    @app.errorhandler(CSRFError)
+    def erro_csrf(e):
+        return render_template(
+            "erro.html",
+            titulo="FormulÃ¡rio expirado",
+            mensagem="Por seguranÃ§a, recarregue a pÃ¡gina e envie o formulÃ¡rio novamente.",
+        ), 400
+
+    @app.errorhandler(404)
+    def nao_encontrado(e):
+        return render_template("erro.html", titulo="PÃ¡gina nÃ£o encontrada", mensagem="O endereÃ§o acessado nÃ£o existe."), 404
+
+    @app.errorhandler(413)
+    def grande_demais(e):
+        return render_template("erro.html", titulo="Envio muito grande", mensagem="Os dados enviados excedem o limite."), 413
+
+    @app.errorhandler(500)
+    def erro_interno(e):
+        # PÃ¡gina genÃ©rica: detalhes do erro ficam sÃ³ no log do servidor.
+        return render_template(
+            "erro.html", titulo="Algo deu errado",
+            mensagem="NÃ£o foi possÃ­vel concluir agora. Tente novamente em instantes.",
+        ), 500
+
+
+def versao_estatico(pasta: str, arquivo: str) -> str:
+    """VersÃ£o de um arquivo estÃ¡tico para o ?v= da URL.
+
+    Ã‰ o comeÃ§o do hash SHA-256 do CONTEÃšDO do arquivo: muda sempre que o
+    arquivo muda (em qualquer deploy) e sÃ³ nesse caso, entÃ£o CSS, JS e logo
+    podem ficar em cache por 1 ano no navegador sem risco de versÃ£o velha.
+    Se o arquivo nÃ£o estiver acessÃ­vel para o Python (a Vercel serve public/
+    pela CDN), usa o commit do deploy (VERCEL_GIT_COMMIT_SHA), que tambÃ©m
+    muda a cada deploy.
+    """
+    caminho = Path(pasta) / arquivo
+    try:
+        return hashlib.sha256(caminho.read_bytes()).hexdigest()[:12]
+    except OSError:
+        return os.environ.get("VERCEL_GIT_COMMIT_SHA", "")[:12] or "dev"
+
+
+def registrar_filtros(app: Flask) -> None:
+    # Hash calculado uma vez por arquivo em produÃ§Ã£o (os arquivos nÃ£o mudam
+    # durante a vida do processo); no PC Ã© recalculado a cada pÃ¡gina, para que
+    # editar o CSS apareÃ§a no prÃ³ximo recarregamento.
+    versoes: dict[str, str] = {}
+
+    @app.template_global("estatico")
+    def estatico(arquivo: str) -> str:
+        """URL de arquivo estÃ¡tico com versÃ£o: /static/css/estilo.css?v=3fa1c2..."""
+        if app.config["PRODUCAO"]:
+            if arquivo not in versoes:
+                versoes[arquivo] = versao_estatico(app.static_folder, arquivo)
+            versao = versoes[arquivo]
+        else:
+            versao = versao_estatico(app.static_folder, arquivo)
+        return url_for("static", filename=arquivo, v=versao)
+
+    @app.template_filter("data_br")
+    def data_br(valor) -> str:
+        """date -> '25/11/2026'; datetime (timestamptz) -> '25/11/2026 14:30' no
+        horÃ¡rio de BrasÃ­lia; texto ISO ('2026-11-25') -> '25/11/2026'."""
+        if not valor:
+            return ""
+        if isinstance(valor, datetime):
+            return para_local(valor).strftime("%d/%m/%Y %H:%M")
+        if isinstance(valor, date):
+            return valor.strftime("%d/%m/%Y")
+        a, m, d = str(valor)[:10].split("-")
+        return f"{d}/{m}/{a}"
+
+    @app.template_filter("telefone_br")
+    def telefone_br(digitos: str) -> str:
+        if len(digitos) == 11:
+            return f"({digitos[:2]}) {digitos[2:7]}-{digitos[7:]}"
+        if len(digitos) == 10:
+            return f"({digitos[:2]}) {digitos[2:6]}-{digitos[6:]}"
+        return digitos
+
+    @app.template_filter("classe_status")
+    def classe_status(status: str) -> str:
+        return {"Novo": "novo", "Em separaÃ§Ã£o": "separacao", "Pronto": "pronto",
+                "Entregue": "entregue", "Cancelado": "cancelado"}.get(status, "")
+
+
+SENHA_MIN_TROCA = 12  # flask trocar-senha
+
+
+def registrar_comandos(app: Flask) -> None:
+    @app.cli.command("init-db")
+    def init_db():
+        """Cria as tabelas no banco de DATABASE_URL (nÃ£o apaga nada)."""
+        db.criar_tabelas(db.get_db())
+        click.echo("Tabelas criadas/conferidas.")
+
+    @app.cli.command("criar-admin")
+    @click.option("--usuario", prompt="UsuÃ¡rio", help="Nome de usuÃ¡rio do dono.")
+    @click.password_option("--senha", prompt="Senha", confirmation_prompt="Repita a senha")
+    def criar_admin(usuario: str, senha: str):
+        """Cria (ou redefine a senha de) um usuÃ¡rio da Ã¡rea do dono."""
+        usuario = usuario.strip()
+        if not usuario or len(usuario) > 40:
+            raise click.ClickException("UsuÃ¡rio deve ter entre 1 e 40 caracteres.")
+        if len(senha) < 8:
+            raise click.ClickException("A senha deve ter pelo menos 8 caracteres.")
+        con = db.get_db()
+        db.criar_tabelas(con)  # garante as tabelas num banco novo (ex.: Neon)
+        # Guarda apenas o HASH da senha (scrypt + salt), nunca a senha em si.
+        senha_hash = generate_password_hash(senha)
+        existente = con.execute("SELECT id FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
+        if existente:
+            con.execute("UPDATE usuarios SET senha_hash = %s WHERE id = %s", (senha_hash, existente["id"]))
+            msg = f"Senha do usuÃ¡rio '{usuario}' redefinida."
+        else:
+            con.execute(
+                "INSERT INTO usuarios (usuario, senha_hash, criado_em) VALUES (%s, %s, %s)",
+                (usuario, senha_hash, agora()),
+            )
+            msg = f"UsuÃ¡rio '{usuario}' criado."
+        click.echo(msg)
+
+    @app.cli.command("trocar-senha")
+    @click.option("--usuario", prompt="UsuÃ¡rio", help="UsuÃ¡rio do dono que vai trocar a senha.")
+    def trocar_senha(usuario: str):
+        """Troca a senha de um usuÃ¡rio existente da Ã¡rea do dono.
+
+        A nova senha Ã© pedida duas vezes, sem aparecer na tela, e nunca Ã© aceita
+        como argumento (ficaria no histÃ³rico do terminal)."""
+        usuario = usuario.strip()
+        con = db.get_db()
+        existente = con.execute("SELECT id FROM usuarios WHERE usuario = %s", (usuario,)).fetchone()
+        if not existente:
+            raise click.ClickException(
+                f"O usuÃ¡rio '{usuario}' nÃ£o existe. Nada foi alterado. "
+                "Para criar um usuÃ¡rio novo, use: flask criar-admin"
+            )
+
+        def validar(senha: str) -> str:
+            if len(senha) < SENHA_MIN_TROCA:
+                # UsageError faz o click mostrar o aviso e perguntar de novo.
+                raise click.UsageError(f"A senha deve ter pelo menos {SENHA_MIN_TROCA} caracteres.")
+            return senha
+
+        senha = click.prompt(
+            "Nova senha", hide_input=True, confirmation_prompt="Repita a nova senha", value_proc=validar
+        )
+        # Guarda apenas o HASH (scrypt + salt aleatÃ³rio), nunca a senha em si.
+        con.execute(
+            "UPDATE usuarios SET senha_hash = %s WHERE id = %s",
+            (generate_password_hash(senha), existente["id"]),
+        )
+        click.echo(f"Senha do usuÃ¡rio '{usuario}' trocada.")
