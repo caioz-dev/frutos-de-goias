@@ -291,6 +291,18 @@ Remove-Item Env:DATABASE_URL
 - `flask criar-admin` cria o usuário do Nilo (senha com no mínimo 8 caracteres).
 - `Remove-Item` faz o terminal voltar a usar o banco do PC.
 
+**Role do site (menor privilégio).** O `neondb_owner` pode apagar tabelas e trocar senhas, então o
+site não deve usá-lo. No Neon, abra o **SQL Editor** com a role `neondb_owner`:
+
+1. Cole e execute o conteúdo de `app/role_aplicacao.sql`. Ele cria a role `frutos_app` só com as
+   permissões que o site usa. Não crie essa role pelo painel **Roles**: as criadas por lá leem e
+   escrevem em tudo.
+2. Gere uma senha com `python -c "import secrets; print(secrets.token_urlsafe(32))"` e execute
+   `ALTER ROLE frutos_app WITH PASSWORD 'A-SENHA-GERADA';`.
+3. A **URL do site** é a URL pooled do passo 1.5 com `frutos_app` no lugar de `neondb_owner` e a
+   senha nova. Ela vai só para a Vercel. Os comandos do terminal (`seed.py`, `flask ...` e
+   `backup.py`) continuam com a URL do `neondb_owner`.
+
 ### 3. Publicar na Vercel
 
 1. Acesse <https://vercel.com/signup>, escolha **Hobby** e entre com o **GitHub**.
@@ -306,7 +318,7 @@ Remove-Item Env:DATABASE_URL
      | Key | Value |
      |---|---|
      | `SECRET_KEY` | uma chave **nova**, gerada com `python -c "import secrets; print(secrets.token_hex(32))"` (não reaproveite a do PC) |
-     | `DATABASE_URL` | a URL pooled do Neon (passo 1.5) |
+     | `DATABASE_URL` | a URL do site, com a role `frutos_app` (fim do passo 2) |
      | `AMBIENTE` | `producao` |
 
    - Clique em **Deploy**. Esse primeiro deploy usa a branch `main` (a versão do Projeto
@@ -387,12 +399,14 @@ Remove-Item Env:DATABASE_URL
 Enquanto isso não for feito, pedidos com mais de 99 unidades de um sabor são recusados pelo banco
 (os demais funcionam normalmente).
 
+Se uma mudança criar uma tabela, libere-a em `app/role_aplicacao.sql` e execute o arquivo de novo.
+
 ### Variáveis de ambiente
 
 | Variável | Para quê | Produção | PC |
 |---|---|---|---|
 | `SECRET_KEY` | assina o cookie de sessão e os tokens CSRF | obrigatória, ≥ 32 caracteres | obrigatória |
-| `DATABASE_URL` | endereço do PostgreSQL | obrigatória (URL pooled do Neon) | obrigatória (`frutos_dev`) |
+| `DATABASE_URL` | endereço do PostgreSQL | obrigatória (URL pooled do Neon, role `frutos_app`) | obrigatória (`frutos_dev`) |
 | `AMBIENTE` | `producao` liga debug desligado, HSTS e as exigências acima | `producao` | `desenvolvimento` |
 | `PROXY_CONFIAVEL` | nº de proxies confiáveis na frente da app (para achar o IP real) | não precisa (padrão 1 na Vercel) | `0` |
 | `TEST_DATABASE_URL` | banco dos testes (nome com `teste`) | não usar | `frutos_teste` |
