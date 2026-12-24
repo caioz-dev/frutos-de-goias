@@ -423,7 +423,8 @@ Remove-Item Env:DATABASE_URL
 ```
 
 Cria `backups/AAAA-MM-DD_HHMMSS/` com `sabores.csv`, `pedidos.csv` e `itens_pedido.csv` (abrem no
-Excel). Os arquivos têm nome e telefone de clientes: guarde-os em local seguro. A pasta `backups/`
+Excel). Texto de cliente que viraria fórmula no Excel sai com um apóstrofo na frente, e a restauração
+devolve o original. Os arquivos têm nome e telefone de clientes: guarde-os em local seguro. A pasta `backups/`
 não vai para o GitHub.
 
 **Restaurar** (por exemplo, num projeto novo do Neon, se o antigo for perdido):

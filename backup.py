@@ -16,7 +16,9 @@ O banco usado é o da variável DATABASE_URL (do .env ou definida no terminal).
 Os usuários do dono NÃO entram no backup (só têm o hash da senha); depois de
 restaurar, crie-os de novo com:  flask criar-admin
 
-Os CSV abrem no Excel/LibreOffice. Eles têm nome e telefone de clientes:
+Os CSV abrem no Excel/LibreOffice. Um texto de cliente que viraria fórmula
+(ex.: "=HYPERLINK(...)") sai com um apóstrofo na frente; a restauração o tira
+e devolve o texto original. Eles têm nome e telefone de clientes:
 guarde-os em local seguro. A pasta backups/ está no .gitignore.
 """
 
@@ -43,6 +45,31 @@ TABELAS = {
     "itens_pedido": ["id", "pedido_id", "sabor_id", "nome_sabor", "quantidade"],
 }
 
+# Colunas de texto livre, as únicas que podem trazer uma fórmula.
+TEXTOS = {"nome", "categoria", "nome_responsavel", "instituicao", "observacoes", "nome_sabor"}
+
+# Onde uma célula pode começar: no início do texto e depois de vírgula, ponto e
+# vírgula, tab ou quebra de linha (o Excel em português separa por ";", então
+# "Ana;=1+1" viraria duas células). Se ali vier = + - ou @, entra um apóstrofo.
+# Quem já tinha apóstrofo ganha mais um, para a volta ser exata.
+_INICIO = r"""(^|[,;\t\n\r])([\s"]*)"""
+_FORMULA = "(?=[=+@＝＋－＠-])"
+
+
+def _trocar(coluna: str, padrao: str, novo: str) -> str:
+    padrao, novo = padrao.replace("'", "''"), novo.replace("'", "''")
+    return f"regexp_replace({coluna}, '{padrao}', '{novo}', 'g')"
+
+
+def protegida(coluna: str) -> str:
+    """SQL da coluna como sai no CSV."""
+    return _trocar(coluna, _INICIO + "('*)" + _FORMULA, r"\1\2'\3") if coluna in TEXTOS else coluna
+
+
+def original(coluna: str) -> str:
+    """SQL que desfaz protegida()."""
+    return _trocar(coluna, _INICIO + "'('*)" + _FORMULA, r"\1\2\3") if coluna in TEXTOS else coluna
+
 
 def url_do_banco() -> str:
     load_dotenv(PASTA_PROJETO / ".env")
@@ -63,7 +90,8 @@ def exportar(destino_raiz: Path) -> Path:
         with con.transaction():
             cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             for tabela, colunas in TABELAS.items():
-                sql = (f"COPY (SELECT {', '.join(colunas)} FROM {tabela} ORDER BY id) "
+                campos = ", ".join(f"{protegida(c)} AS {c}" for c in colunas)
+                sql = (f"COPY (SELECT {campos} FROM {tabela} ORDER BY id) "
                        "TO STDOUT WITH (FORMAT csv, HEADER)")
                 with open(pasta / f"{tabela}.csv", "wb") as arq, cur.copy(sql) as copia:
                     for bloco in copia:
@@ -87,10 +115,17 @@ def restaurar(pasta: Path) -> None:
                     sys.exit(f"A tabela {tabela} já tem dados. Restaure num banco vazio "
                              "(ex.: projeto ou branch nova no Neon) antes de rodar o seed.")
             for tabela, colunas in TABELAS.items():
-                sql = f"COPY {tabela} ({', '.join(colunas)}) FROM STDIN WITH (FORMAT csv, HEADER)"
+                # Passa por uma tabela temporária: o texto protegido pode ter um
+                # caractere a mais que o limite da tabela de verdade.
+                lista = ", ".join(colunas)
+                cur.execute(f"CREATE TEMP TABLE entrada ON COMMIT DROP AS SELECT {lista} FROM {tabela} WITH NO DATA")
+                sql = f"COPY entrada ({lista}) FROM STDIN WITH (FORMAT csv, HEADER)"
                 with open(pasta / f"{tabela}.csv", "rb") as arq, cur.copy(sql) as copia:
                     while bloco := arq.read(64 * 1024):
                         copia.write(bloco)
+                cur.execute(f"INSERT INTO {tabela} ({lista}) "
+                            f"SELECT {', '.join(original(c) for c in colunas)} FROM entrada ORDER BY id")
+                cur.execute("DROP TABLE entrada")
                 # Próximo ID continua depois do maior restaurado.
                 cur.execute(
                     f"SELECT setval(pg_get_serial_sequence('{tabela}', 'id'), "
