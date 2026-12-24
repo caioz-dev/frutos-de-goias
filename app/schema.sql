@@ -85,12 +85,12 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_criado ON auditoria (criado_em);
 
--- Limite de tentativas (login e consulta pública). Fica no banco porque, na
+-- Limite de tentativas (login, consulta e envio de pedidos). Fica no banco porque, na
 -- hospedagem serverless, cada requisição pode cair numa instância diferente
 -- e a memória não é compartilhada.
 CREATE TABLE IF NOT EXISTS tentativas_falhas (
     id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    tipo      text        NOT NULL,   -- 'login' ou 'consulta'
+    tipo      text        NOT NULL,   -- 'login', 'consulta' ou 'pedido'; ':andamento' = sendo conferida
     ip        text        NOT NULL,
     momento   timestamptz NOT NULL DEFAULT now()
 );

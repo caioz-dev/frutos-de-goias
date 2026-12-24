@@ -62,7 +62,7 @@ def login():
         return render_template("admin/login.html", proximo=proximo)
 
     ip = request.remote_addr or "?"
-    espera = limitador_login.segundos_restantes(ip)
+    espera, vaga = limitador_login.iniciar(ip)
     if espera:
         flash(f"Muitas tentativas de login. Aguarde {espera // 60 + 1} minuto(s).", "erro")
         return render_template("admin/login.html", proximo=proximo), 429
@@ -77,10 +77,11 @@ def login():
     # e compara em tempo constante.
     senha_ok = check_password_hash(row["senha_hash"] if row else _HASH_FICTICIO, senha)
     if not (row and senha_ok):
-        limitador_login.registrar_falha(ip)
+        limitador_login.registrar_falha(ip, vaga)
         flash("Usuário ou senha incorretos.", "erro")
         return render_template("admin/login.html", proximo=proximo), 401
 
+    limitador_login.cancelar(vaga)
     limitador_login.registrar_sucesso(ip)
     iniciar_sessao(row)
     return redirect(destino_seguro(request.form.get("next")) or url_for("admin.pedidos"))

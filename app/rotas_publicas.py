@@ -13,12 +13,15 @@ Fluxo cliente -> servidor:
 import unicodedata
 from datetime import date
 
-from flask import Blueprint, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from .db import agora, get_db
-from .seguranca import limitador_consulta, normalizar_telefone, texto, validar_pedido
+from .seguranca import limitador_consulta, limitador_pedido, normalizar_telefone, so_digitos, texto, validar_pedido
 
 bp = Blueprint("publico", __name__)
+
+# A confirmação mostra nome e telefone. Depois deste prazo, só pela consulta.
+CONFIRMACAO_MINUTOS = 30
 
 
 # ---------------------------------------------------------------- utilitários
@@ -79,6 +82,11 @@ def fazer_pedido():
     if request.method == "GET":
         return render_template("publico/pedido.html", grupos=grupos, form={}, erros=[])
 
+    espera = limitador_pedido.consumir(request.remote_addr or "?")
+    if espera:
+        erros = [f"Muitos pedidos enviados. Aguarde {espera // 60 + 1} minuto(s) e tente de novo."]
+        return render_template("publico/pedido.html", grupos=grupos, form=request.form, erros=erros), 429
+
     # A validação acontece SEMPRE no servidor: o navegador pode ser
     # manipulado (ex.: alterar o HTML para pedir um sabor indisponível).
     dados, erros = validar_pedido(request.form, {s["id"]: s for s in sabores})
@@ -117,12 +125,23 @@ def confirmacao():
     pedido_id = session.get("ultimo_pedido")
     pedido = None
     if pedido_id is not None:
-        pedido = get_db().execute("SELECT * FROM pedidos WHERE id = %s", (pedido_id,)).fetchone()
+        # O prazo conta da criação do pedido, no banco: vale também para uma
+        # cópia do cookie, que continua assinado por até 8 horas.
+        pedido = get_db().execute(
+            "SELECT * FROM pedidos WHERE id = %s AND criado_em > now() - %s * interval '1 minute'",
+            (pedido_id, CONFIRMACAO_MINUTOS),
+        ).fetchone()
+        if pedido is None:
+            session.pop("ultimo_pedido")
+            flash(f"O resumo do pedido fica disponível por {CONFIRMACAO_MINUTOS} minutos. "
+                  "Consulte com o número do pedido e o telefone.", "aviso")
+            return redirect(url_for("publico.consultar"))
     if pedido is None:
         return redirect(url_for("publico.catalogo"))
     itens = buscar_itens(pedido_id)
     total = sum(i["quantidade"] for i in itens)
-    return render_template("publico/confirmacao.html", pedido=pedido, itens=itens, total=total)
+    return render_template("publico/confirmacao.html", pedido=pedido, itens=itens, total=total,
+                           minutos=CONFIRMACAO_MINUTOS)
 
 
 @bp.route("/consultar", methods=["GET", "POST"])
@@ -139,25 +158,28 @@ def consultar():
     numero = texto(request.form.get("numero")).lstrip("#")
     telefone = normalizar_telefone(request.form.get("telefone"))
 
-    espera = limitador_consulta.segundos_restantes(ip)
+    espera, vaga = limitador_consulta.iniciar(ip)
     if espera:
         erro = f"Muitas tentativas. Aguarde {espera // 60 + 1} minuto(s) e tente de novo."
         return render_template("publico/consultar.html", pedido=None, erro=erro, numero=numero), 429
 
     pedido = None
-    if numero.isdigit() and len(numero) <= 9 and telefone:
+    if so_digitos(numero) and len(numero) <= 9 and telefone:
         pedido = get_db().execute(
             "SELECT id, status, criado_em, data_desejada, atualizado_em FROM pedidos WHERE id = %s AND telefone = %s",
             (int(numero), telefone),
         ).fetchone()
 
     if pedido is None:
-        limitador_consulta.registrar_falha(ip)
+        limitador_consulta.registrar_falha(ip, vaga)
         # Mensagem genérica: não revela se o número existe ou se o telefone errou.
         erro = "Pedido não encontrado. Confira o número e o telefone informados no pedido."
         return render_template("publico/consultar.html", pedido=None, erro=erro, numero=numero), 404
 
-    limitador_consulta.registrar_sucesso(ip)
+    limitador_consulta.cancelar(vaga)
+    # Uma consulta certa NÃO zera as falhas do IP: quem tem um pedido próprio
+    # poderia intercalá-lo com chutes e nunca ser bloqueado. As falhas saem
+    # sozinhas da contagem quando passa a janela de 5 minutos.
     itens = buscar_itens(pedido["id"])
     return render_template(
         "publico/consultar.html", pedido=pedido, itens=itens,

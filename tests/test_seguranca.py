@@ -255,3 +255,62 @@ def test_vercel_json_so_da_cache_longo_com_versao():
     assert regra["source"] == "/static/(.*)"
     assert regra["has"] == [{"type": "query", "key": "v"}]
     assert regra["headers"] == [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+
+
+# ------------------------------------------------------------ tentativas simultâneas
+
+def ao_mesmo_tempo(n: int, tarefa) -> list:
+    """Executa tarefa(0) ... tarefa(n-1) em paralelo, com largada única."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    largada = Barrier(n, timeout=30)
+
+    def executar(i):
+        largada.wait()
+        return tarefa(i)
+
+    with ThreadPoolExecutor(n) as fila:
+        return list(fila.map(executar, range(n)))
+
+
+def test_logins_simultaneos_nao_furam_o_limite(app):
+    n = 12
+    clientes = [app.test_client() for _ in range(n)]
+    tokens = [token_csrf(c, "/admin/login") for c in clientes]
+    codigos = ao_mesmo_tempo(n, lambda i: clientes[i].post(
+        "/admin/login", data={"usuario": "dono", "senha": f"chute-{i}", "csrf_token": tokens[i]}).status_code)
+    assert codigos.count(401) == 5 and codigos.count(429) == n - 5
+    assert login(app.test_client()).status_code == 429  # bloqueado, mesmo com a senha certa
+
+
+def test_consultas_simultaneas_nao_furam_o_limite(app):
+    n = 20
+    clientes = [app.test_client() for _ in range(n)]
+    tokens = [token_csrf(c, "/consultar") for c in clientes]
+    codigos = ao_mesmo_tempo(n, lambda i: clientes[i].post(
+        "/consultar", data={"numero": "1", "telefone": f"629000000{i:02d}", "csrf_token": tokens[i]}).status_code)
+    assert codigos.count(404) == 10 and codigos.count(429) == n - 10
+    assert consulta(app, "SELECT COUNT(*) AS n FROM bloqueios WHERE tipo = 'consulta'")["n"] == 1
+
+
+def test_tentativa_em_andamento_nao_sobra_no_banco(client, app):
+    """Certa ou errada, a vaga reservada é devolvida ao fim da requisição."""
+    login(client, senha="errada")
+    assert login(client).status_code == 302
+    assert consulta(app, "SELECT COUNT(*) AS n FROM tentativas_falhas")["n"] == 0
+
+
+def test_vaga_abandonada_expira(client, app):
+    """Se a função cair no meio, a vaga presa não bloqueia o dono."""
+    from app.db import get_db
+
+    sql = ("INSERT INTO tentativas_falhas (tipo, ip, momento) SELECT 'login:andamento', '127.0.0.1', "
+           "now() - %s * interval '1 second' FROM generate_series(1, 5)")
+    with app.app_context():
+        get_db().execute(sql, (5,))
+    assert login(client).status_code == 429
+    with app.app_context():
+        get_db().execute("DELETE FROM tentativas_falhas")
+        get_db().execute(sql, (90,))
+    assert login(client).status_code == 302

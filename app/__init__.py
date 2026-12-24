@@ -22,7 +22,7 @@ from werkzeug.security import generate_password_hash
 
 from . import db
 from .horario import agora, para_local
-from .seguranca import aplicar_cabecalhos
+from .seguranca import TELEFONE_MAX, TELEFONE_PATTERN, aplicar_cabecalhos
 
 PASTA_PROJETO = Path(__file__).resolve().parent.parent
 
@@ -179,6 +179,9 @@ def registrar_filtros(app: Flask) -> None:
     # durante a vida do processo); no PC é recalculado a cada página, para que
     # editar o CSS apareça no próximo recarregamento.
     versoes: dict[str, str] = {}
+
+    # O HTML usa a mesma regra de telefone que o servidor.
+    app.jinja_env.globals.update(TELEFONE_PATTERN=TELEFONE_PATTERN, TELEFONE_MAX=TELEFONE_MAX)
 
     @app.template_global("estatico")
     def estatico(arquivo: str) -> str:

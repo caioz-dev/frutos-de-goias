@@ -3,7 +3,7 @@
 Reúne em um só lugar:
   * cabeçalhos HTTP de segurança;
   * exigência de login nas rotas administrativas;
-  * limite de tentativas (login e consulta pública de pedido);
+  * limite de tentativas (login, consulta pública e envio de pedidos);
   * validação dos dados enviados pelos formulários.
 
 A criptografia da comunicação (HTTPS/TLS) é feita pela hospedagem
@@ -13,6 +13,7 @@ certificado gerado por gerar_certificado.py no desenvolvimento local.
 
 import re
 import time
+import unicodedata
 from datetime import date
 from functools import wraps
 from urllib.parse import urlsplit
@@ -47,7 +48,8 @@ CSP = (
 #   * Páginas HTML: o navegador sempre confere com o servidor (no-cache) e a
 #     CDN da Vercel não guarda cópia (Vercel-CDN-Cache-Control: no-store; a
 #     Vercel consome esse cabeçalho e não o repassa ao navegador).
-#   * Área do dono: no-store (dados de clientes nem são gravados no disco).
+#   * Área do dono e confirmação do pedido: no-store (dados de clientes nem são
+#     gravados no disco).
 #   * CSS/JS/logo com ?v=<hash do conteúdo>: cache de 1 ano, "immutable".
 #     É seguro porque qualquer mudança no arquivo muda o hash e, portanto, a
 #     URL que as páginas (sempre frescas) pedem. Na Vercel esses arquivos vêm
@@ -60,7 +62,7 @@ def aplicar_cache(resposta):
         if request.args.get("v") and resposta.status_code in (200, 304):
             resposta.headers["Cache-Control"] = CACHE_ESTATICO_VERSIONADO
         return resposta  # sem ?v=: mantém o padrão do Flask (revalida sempre)
-    if request.path.startswith("/admin"):
+    if request.path.startswith("/admin") or request.endpoint == "publico.confirmacao":
         resposta.headers["Cache-Control"] = "no-store"
     else:
         resposta.headers["Cache-Control"] = "no-cache"
@@ -176,12 +178,23 @@ class LimitadorTentativas:
     o contador precisa ficar no banco. Todas as contas de tempo usam o relógio
     do banco (now()), igual para todas as instâncias.
 
-    Registros antigos são apagados sempre que uma falha nova é registrada,
-    então as tabelas não crescem sem limite.
+    Cada requisição reserva uma vaga com iniciar() ANTES de conferir a senha ou
+    o telefone, e a devolve no fim com registrar_falha() ou cancelar(). Falhas
+    + vagas em andamento nunca passam de max_falhas; sem isso, várias
+    tentativas simultâneas seriam todas conferidas antes da primeira falha
+    ser gravada.
+
+    Registros antigos são apagados a cada tentativa, então as tabelas não
+    crescem sem limite.
     """
+
+    # Uma vaga dura só o tempo da requisição. Se a função cair no meio, a vaga
+    # presa deixa de contar depois deste prazo.
+    VAGA_SEGUNDOS = 60
 
     def __init__(self, tipo: str, max_falhas: int = 5, bloqueio_segundos: int = 300):
         self.tipo = tipo
+        self.tipo_vaga = f"{tipo}:andamento"
         self.max_falhas = max_falhas
         self.bloqueio_segundos = bloqueio_segundos
 
@@ -194,7 +207,41 @@ class LimitadorTentativas:
         ).fetchone()
         return max(row["restante"], 1) if row else 0
 
-    def registrar_falha(self, ip: str) -> None:
+    def iniciar(self, ip: str) -> tuple[int, int | None]:
+        """Reserva uma vaga. Retorna (segundos de espera, id da vaga).
+
+        Espera 0 = pode conferir a tentativa; senão, recuse-a sem conferir.
+        """
+        ip = ip[:64]
+        con = get_db()
+        with con.transaction():
+            # A mesma trava de registrar_falha: contar e reservar é um passo só.
+            con.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{self.tipo}|{ip}",))
+            espera = self.segundos_restantes(ip)
+            if espera:
+                return espera, None
+            con.execute(
+                "DELETE FROM tentativas_falhas WHERE tipo = %s AND momento < now() - %s * interval '1 second'",
+                (self.tipo_vaga, self.VAGA_SEGUNDOS),
+            )
+            usadas = con.execute(
+                """SELECT COUNT(*) AS n FROM tentativas_falhas
+                   WHERE ip = %s AND (tipo = %s OR (tipo = %s AND momento >= now() - %s * interval '1 second'))""",
+                (ip, self.tipo_vaga, self.tipo, self.bloqueio_segundos),
+            ).fetchone()["n"]
+            if usadas >= self.max_falhas:
+                return 1, None  # as outras tentativas ainda estão sendo conferidas
+            vaga = con.execute(
+                "INSERT INTO tentativas_falhas (tipo, ip) VALUES (%s, %s) RETURNING id", (self.tipo_vaga, ip)
+            ).fetchone()["id"]
+            return 0, vaga
+
+    def cancelar(self, vaga: int) -> None:
+        """Devolve a vaga de uma tentativa que não falhou."""
+        get_db().execute("DELETE FROM tentativas_falhas WHERE id = %s AND tipo = %s", (vaga, self.tipo_vaga))
+
+    def registrar_falha(self, ip: str, vaga: int | None = None) -> None:
+        """Troca a vaga por uma falha e bloqueia o IP se chegou ao limite."""
         ip = ip[:64]
         con = get_db()
         with con.transaction():
@@ -208,6 +255,8 @@ class LimitadorTentativas:
             )
             con.execute("DELETE FROM bloqueios WHERE bloqueado_ate < now()")
 
+            if vaga is not None:
+                self.cancelar(vaga)
             con.execute("INSERT INTO tentativas_falhas (tipo, ip) VALUES (%s, %s)", (self.tipo, ip))
             falhas = con.execute(
                 "SELECT COUNT(*) AS n FROM tentativas_falhas WHERE tipo = %s AND ip = %s",
@@ -230,14 +279,54 @@ class LimitadorTentativas:
         """Apaga todas as falhas e bloqueios deste tipo."""
         con = get_db()
         with con.transaction():
-            con.execute("DELETE FROM tentativas_falhas WHERE tipo = %s", (self.tipo,))
+            con.execute("DELETE FROM tentativas_falhas WHERE tipo IN (%s, %s)", (self.tipo, self.tipo_vaga))
             con.execute("DELETE FROM bloqueios WHERE tipo = %s", (self.tipo,))
+
+
+class LimitadorEnvios:
+    """Aceita no máximo N envios por IP dentro de uma janela de tempo.
+
+    Diferente do LimitadorTentativas, conta TODO envio, certo ou errado, e
+    decide e registra na mesma transação: envios simultâneos do mesmo IP
+    esperam a vez na trava e não furam o limite. Usa a mesma tabela
+    `tentativas_falhas`. Envio recusado não é gravado, então insistir não
+    prolonga a espera nem faz a tabela crescer.
+    """
+
+    def __init__(self, tipo: str, max_envios: int, janela_segundos: int):
+        self.tipo = tipo
+        self.max_envios = max_envios
+        self.janela_segundos = janela_segundos
+
+    def consumir(self, ip: str) -> int:
+        """Registra um envio. Retorna 0 se aceito ou os segundos de espera."""
+        ip = ip[:64]
+        con = get_db()
+        with con.transaction():
+            con.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{self.tipo}|{ip}",))
+            # Limpeza: envios fora da janela (de todos os IPs).
+            con.execute(
+                "DELETE FROM tentativas_falhas WHERE tipo = %s AND momento < now() - %s * interval '1 second'",
+                (self.tipo, self.janela_segundos),
+            )
+            row = con.execute(
+                """SELECT COUNT(*) AS n,
+                          CEIL(EXTRACT(EPOCH FROM MIN(momento) + %s * interval '1 second' - now()))::int AS restante
+                   FROM tentativas_falhas WHERE tipo = %s AND ip = %s""",
+                (self.janela_segundos, self.tipo, ip),
+            ).fetchone()
+            if row["n"] >= self.max_envios:
+                return max(row["restante"], 1)
+            con.execute("INSERT INTO tentativas_falhas (tipo, ip) VALUES (%s, %s)", (self.tipo, ip))
+            return 0
 
 
 # 5 senhas erradas -> IP bloqueado por 5 minutos.
 limitador_login = LimitadorTentativas("login", max_falhas=5, bloqueio_segundos=300)
 # A consulta pública também é limitada para dificultar "chutar" telefones.
 limitador_consulta = LimitadorTentativas("consulta", max_falhas=10, bloqueio_segundos=300)
+# Envio de pedidos: 10 a cada 10 minutos por IP, contra pedidos falsos em massa.
+limitador_pedido = LimitadorEnvios("pedido", max_envios=10, janela_segundos=600)
 
 
 # --------------------------------------------------------------------------
@@ -257,29 +346,68 @@ LIMITES = {
 QTD_MIN, QTD_MAX = 1, 9999
 
 
-def texto(valor: str | None) -> str:
-    """Remove espaços extras e caracteres de controle de um texto."""
-    if valor is None:
-        return ""
-    valor = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", valor)
-    return valor.strip()
+# Caracteres que não aparecem na tela, mas que o Unicode classifica como letra,
+# símbolo ou acento (e não como controle/formatação).
+_INVISIVEIS = set("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
+
+
+def texto(valor: str | None, varias_linhas: bool = False) -> str:
+    """Limpa um texto digitado, sem mexer em letras, acentos, símbolos e emojis.
+
+    * NFC: "a" + acento avulso vira "á", para busca e comparação funcionarem.
+    * Remove o que não aparece na tela: controles (Cc), formatação (Cf:
+      largura zero, BOM e os que invertem a direção do texto), uso privado
+      (Co) e metades soltas de par UTF-16 (Cs).
+    * Todo tipo de espaço vira espaço comum, sem repetição. Quebra de linha só
+      é mantida com varias_linhas=True (observações).
+
+    Aspas, < e & são aceitos de propósito: quem impede injeção são os
+    parâmetros do SQL e o escape automático do Jinja.
+    """
+    valor = unicodedata.normalize("NFC", valor or "")
+    valor = re.sub(r"\r\n?|[\u2028\u2029]", "\n", valor)
+    valor = "".join(
+        c for c in valor
+        if c in "\n\t" or (c not in _INVISIVEIS and unicodedata.category(c) not in ("Cc", "Cf", "Co", "Cs"))
+    )
+    if varias_linhas:
+        return "\n".join(" ".join(linha.split()) for linha in valor.split("\n")).strip()
+    return " ".join(valor.split())
+
+
+def so_digitos(valor: str) -> bool:
+    """Só 0 a 9. str.isdigit() sozinho aceita "²" e "٣", que quebram o int()
+    ou o CHECK do banco."""
+    return valor.isascii() and valor.isdigit()
+
+
+# Formato de telefone aceito, igual no HTML (pattern) e no servidor: DDD +
+# número, com 10 dígitos (fixo) ou 11 (celular), opcionalmente com +55 e zero
+# de longa distância. Entre os dígitos, só espaço, ponto, hífen e parênteses.
+# O que passa aqui sempre passa no CHECK de pedidos.telefone (schema.sql).
+# Dentro de [ ], os símbolos ficam escapados porque o navegador exige.
+_SEP = r"[ \(\)\.\-]*"
+TELEFONE_PATTERN = (
+    rf"{_SEP}(?:0{_SEP})*(?:\+?{_SEP}5{_SEP}5{_SEP}(?:0{_SEP})*)?[1-9](?:{_SEP}[0-9]){{9,10}}{_SEP}"
+)
+TELEFONE_MAX = 30
+_HIFENS = dict.fromkeys(range(0x2010, 0x2016), "-")  # hífens e travessões colados
 
 
 def normalizar_telefone(valor: str | None) -> str:
-    """Mantém só os dígitos: '(62) 99999-8888' -> '62999998888'.
+    """Devolve só os dígitos, '(62) 99999-8888' -> '62999998888', ou "" se o
+    telefone estiver fora do formato aceito.
 
     Também remove o código do país (+55) e o zero de longa distância, para
     que '+55 62 99999-8888' e '062 99999-8888' virem o mesmo número.
     """
-    digitos = re.sub(r"\D", "", valor or "").lstrip("0")
-    if len(digitos) in (12, 13) and digitos.startswith("55"):
-        digitos = digitos[2:]
+    valor = texto(valor).translate(_HIFENS)
+    if len(valor) > TELEFONE_MAX or not re.fullmatch(TELEFONE_PATTERN, valor):
+        return ""
+    digitos = re.sub(r"[^0-9]", "", valor).lstrip("0")
+    if len(digitos) > 11:  # o formato garante que o excedente é o 55 do país
+        digitos = digitos[2:].lstrip("0")
     return digitos
-
-
-def telefone_valido(digitos: str) -> bool:
-    # DDD + número: 10 dígitos (fixo) ou 11 (celular).
-    return len(digitos) in (10, 11)
 
 
 def validar_data_desejada(valor: str) -> tuple[str | None, str | None]:
@@ -301,7 +429,7 @@ def validar_quantidade(valor: str) -> int | None:
     Aceita apenas inteiros de 1 a 9999 escritos só com dígitos
     (rejeita '1.5', '-3', '1e2', 'abc', ' 100', '10000').
     """
-    if not re.fullmatch(r"\d{1,4}", valor):
+    if not re.fullmatch(r"[0-9]{1,4}", valor):
         return None
     qtd = int(valor)
     return qtd if QTD_MIN <= qtd <= QTD_MAX else None
@@ -318,18 +446,20 @@ def validar_pedido(form, sabores_por_id: dict) -> tuple[dict, list[str]]:
         "nome_responsavel": texto(form.get("nome_responsavel")),
         "instituicao": texto(form.get("instituicao")),
         "telefone": normalizar_telefone(form.get("telefone")),
-        "observacoes": texto(form.get("observacoes")),
+        "observacoes": texto(form.get("observacoes"), varias_linhas=True),
     }
 
     for campo, rotulo in (("nome_responsavel", "Nome do responsável"), ("instituicao", "Instituição")):
         if not dados[campo]:
             erros.append(f"{rotulo} é obrigatório.")
+        elif not any(c.isalnum() for c in dados[campo]):
+            erros.append(f"{rotulo} precisa ter letras ou números.")
         elif len(dados[campo]) > LIMITES[campo]:
             erros.append(f"{rotulo} deve ter no máximo {LIMITES[campo]} caracteres.")
 
-    if not dados["telefone"]:
+    if not texto(form.get("telefone")):
         erros.append("Telefone/WhatsApp é obrigatório.")
-    elif not telefone_valido(dados["telefone"]):
+    elif not dados["telefone"]:
         erros.append("Telefone/WhatsApp inválido. Informe com DDD, ex.: (62) 99999-8888.")
 
     if len(dados["observacoes"]) > LIMITES["observacoes"]:
@@ -348,7 +478,7 @@ def validar_pedido(form, sabores_por_id: dict) -> tuple[dict, list[str]]:
         if valor in ("", "0"):
             continue
         id_texto = chave[4:]
-        sabor = sabores_por_id.get(int(id_texto)) if id_texto.isdigit() else None
+        sabor = sabores_por_id.get(int(id_texto)) if so_digitos(id_texto) and len(id_texto) <= 9 else None
         if sabor is None:
             erros.append("Um dos sabores escolhidos não existe.")
             continue

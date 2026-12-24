@@ -65,6 +65,19 @@
     atualizar();
   });
 
+  // Telefone colado (ex.: do WhatsApp) pode trazer caracteres invisíveis,
+  // espaços e hífens especiais. Troca pelos comuns antes de o navegador
+  // validar; o servidor faz a mesma limpeza.
+  document.querySelectorAll("[data-telefone]").forEach(function (campo) {
+    campo.addEventListener("input", function () {
+      var limpo = campo.value
+        .replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+        .replace(/[\u00a0\u2000-\u200a\u202f]/g, " ")
+        .replace(/[\u2010-\u2015]/g, "-");
+      if (limpo !== campo.value) campo.value = limpo;
+    });
+  });
+
   // Lista de pedidos do dono: atualiza sozinha a cada N segundos.
   // Busca a MESMA URL (com os filtros da barra de endereço), troca só as
   // partes marcadas com data-atualizavel (lista, contadores e botão de

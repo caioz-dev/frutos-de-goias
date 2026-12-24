@@ -414,7 +414,10 @@ recentes (tabela `tentativas_falhas`) e os bloqueios ativos (tabela `bloqueios`)
 - **Login:** 5 falhas em 5 minutos bloqueiam o IP por **5 minutos** (HTTP 429). Durante o bloqueio,
   até a senha correta é recusada. Um login bem-sucedido zera o contador.
 - **Consulta pública de pedido:** 10 falhas bloqueiam por 5 minutos. Isso dificulta "chutar"
-  telefones para descobrir o status de pedidos alheios.
+  telefones para descobrir o status de pedidos alheios. Uma consulta certa não zera o contador
+  (senão bastaria intercalar um pedido próprio); as falhas só expiram com a janela.
+- **Envio de pedido:** no máximo 10 envios (válidos ou não) por IP a cada 10 minutos, pelo
+  `LimitadorEnvios`. Acima disso, HTTP 429, sem gravar o pedido e sem perder o que foi digitado.
 
 **Por que no banco e não em memória.** Na versão do Projeto Integrador os contadores ficavam
 num dicionário em memória. Na Vercel isso não funciona: cada requisição pode ser atendida por uma
@@ -422,8 +425,9 @@ instância diferente da função, e elas não compartilham memória; um atacante
 a cada instância. Com o banco, todas enxergam o mesmo estado. Detalhes:
 
 - Todas as contas de tempo usam o relógio do banco (`now()`), igual para todas as instâncias.
-- Cada falha é registrada numa transação com `pg_advisory_xact_lock` por tipo + IP, para que duas
-  tentativas simultâneas do mesmo IP não escapem da contagem.
+- Cada tentativa reserva uma vaga **antes** de a senha ou o telefone serem conferidos, numa
+  transação com `pg_advisory_xact_lock` por tipo + IP. Falhas + tentativas em andamento nunca passam
+  do limite, então disparar várias ao mesmo tempo não rende chutes extras.
 - **Limpeza:** a cada falha registrada, apagam-se as falhas fora da janela de 5 minutos e os
   bloqueios vencidos. As tabelas ficam sempre pequenas.
 
@@ -446,8 +450,11 @@ alterar a página ou enviar requisições direto. **Toda** validação é refeit
 (`validar_pedido`, `validar_sabor`, `ler_filtros`):
 
 - Nome do responsável (obrigatório, até 100), instituição (obrigatória, até 120), observações
-  (até 300). Caracteres de controle são removidos.
-- Telefone: normalizado para dígitos (aceita `+55` e zero inicial); exige 10 ou 11 dígitos.
+  (até 300). Caracteres de controle, invisíveis e de inversão de direção são removidos, os
+  acentos são gravados na forma composta (NFC) e nome e instituição precisam ter letra ou número.
+- Telefone: 10 ou 11 dígitos com DDD, aceitando `+55`, zero inicial, espaço, ponto, hífen e
+  parênteses; é gravado só com dígitos. A regra (`TELEFONE_PATTERN`) é a mesma no `pattern` do HTML
+  e no servidor, e tudo o que ela aceita passa no `CHECK` do banco.
 - Data desejada: formato de data válido e não pode estar no passado.
 - Quantidade: **apenas dígitos, inteiro de 1 a 9999**. Recusa `1.5`, `-1`, `1e2`, `abc`, `10000`.
   Não há limite comercial: o teto só evita erro de digitação. O banco repete a regra
@@ -487,7 +494,7 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
 | `X-Content-Type-Options` | `nosniff` | o navegador não "adivinha" o tipo de arquivo |
 | `X-Frame-Options` | `DENY` | o site não pode ser aberto dentro de um iframe (clickjacking) |
 | `Referrer-Policy` | `same-origin` | o endereço das páginas não vaza para outros sites |
-| `Cache-Control` | `no-store` em `/admin`; `no-cache` nas outras páginas; `public, max-age=31536000, immutable` em estáticos com `?v=` | dados de clientes não ficam no cache; páginas sempre conferidas com o servidor (ver 4.12) |
+| `Cache-Control` | `no-store` em `/admin` e na confirmação do pedido; `no-cache` nas outras páginas; `public, max-age=31536000, immutable` em estáticos com `?v=` | dados de clientes não ficam no cache; páginas sempre conferidas com o servidor (ver 4.12) |
 | `Vercel-CDN-Cache-Control` | `no-store` nas páginas | a CDN da Vercel não guarda cópia das páginas (a Vercel consome o cabeçalho e não o repassa) |
 
 ### 4.11 Controle de acesso e privacidade dos clientes
@@ -496,7 +503,8 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
   válida, o usuário é redirecionado para o login.
 - **Nome e telefone** dos clientes só aparecem na área logada e na tela de confirmação mostrada ao
   próprio cliente logo após o envio. O número do pedido dessa tela vem da sessão, então trocar o
-  número na URL não mostra o pedido de outra pessoa.
+  número na URL não mostra o pedido de outra pessoa. A tela vale por **30 minutos** a partir da
+  criação do pedido (conferido no banco); depois, só a consulta pública.
 - A **consulta pública** exige número **e** telefone, mostra apenas status, datas e itens, e
   responde com a mesma mensagem genérica quando o número não existe ou o telefone não confere.
 - O servidor roda com `debug=False` (no PC, em `servidor.py`; em produção, forçado pela fábrica

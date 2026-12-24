@@ -12,7 +12,8 @@
   </div>
   <div class="campo">
     <label for="telefone">Telefone/WhatsApp</label>
-    <input id="telefone" name="telefone" type="tel" inputmode="tel" required maxlength="20" placeholder="(62) 99999-8888">
+    <input id="telefone" name="telefone" type="tel" inputmode="tel" required maxlength="{{ TELEFONE_MAX }}" pattern="{{ TELEFONE_PATTERN }}"
+           title="DDD + número, ex.: (62) 99999-8888" data-telefone placeholder="(62) 99999-8888">
   </div>
   <button type="submit" class="botao botao--grande">Consultar</button>
 </form>
