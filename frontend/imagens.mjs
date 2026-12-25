@@ -20,10 +20,13 @@ for (const [id, v] of Object.entries(vis)) if (quer(id)) {
   if (v.abre) {
     fila.push([`abertura/${id}`, "picole", id, v, 390, 840]);
     fila.push([`abertura/${id}`, "TEXTURA", id, v]);
+    for (const n of [1, 2, 3, 4]) fila.push([`abertura/${id}-m${n}`, "fase", id, v, 390, 840, n]);
+    for (const k of [0, 1]) fila.push([`abertura/enfeite-${v.abre.enfeite}-${k}`, "enfeite", v.abre.enfeite, null, 360, 360, k]);
   }
   fila.push([`sabores/${id}`, "produto", id, v, 300, 560, { nome: "", linha: "Tradicionais" }]);
 }
 for (const [id, p] of Object.entries(produtos)) if (quer(id)) fila.push([`produtos/${id}`, "produto", p.visual, vis[p.visual], 300, 560, p]);
+if (quer("palito")) fila.push(["abertura/palito", "fase", "pequi", vis.pequi, 390, 840, 5]);
 for (const id of CERRADO) if (quer(id)) fila.push([`bolas/${id}`, "bola", id, vis[id], 520, 440]);
 if (quer("casquinha")) fila.push(["bolas/casquinha", "casca", "", null, 460, 680]);
 

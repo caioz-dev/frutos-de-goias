@@ -2,8 +2,9 @@
 //   1. abertura: roda de picolés 3D (arrastar, arremessar, morder);
 //   2. pingos: a cor do sabor derrete sobre a seção de baixo;
 //   3. casquinha: bolas de sorvete empilhadas com mola.
-// Sem WebGL, a abertura continua com a foto do picolé.
-import { T, Picole, enfeite, criarRenderer, ambiente, sorteio, texturasDeImagens } from "./modelos.js";
+// Sem placa de vídeo, a abertura usa a versão leve: a mesma cena e os mesmos
+// movimentos, com imagens prontas no lugar do 3D.
+import { T, Picole, enfeite, criarRenderer, ambiente, sorteio, texturasDeImagens, MORDIDAS } from "./modelos.js";
 
 const CALMO = matchMedia("(prefers-reduced-motion: reduce)");
 const $ = (s, r = document) => r.querySelector(s);
@@ -142,7 +143,10 @@ function iniciarAbertura(sec) {
   // "resize" sem mudar o tamanho da abertura, e aí não há nada a refazer.
   new ResizeObserver(() => { if (sec.clientWidth !== W || sec.clientHeight !== H) { medir(); cena?.medir(); } }).observe(sec);
 
-  try { cena = criarCena(); } catch (e) { $("[data-morder]", sec).hidden = true; }
+  // ?3d e ?leve na URL forçam um dos modos (para testar).
+  const url = new URLSearchParams(location.search);
+  const acelerado = () => !!document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  try { cena = criarCena(url.has("leve") || !(url.has("3d") || acelerado())); } catch (e) { cena = criarCena(true); }
   const quadroCortina = (dt) => {
     if (!transicao) return;
     transicao.t += dt / 0.95;
@@ -164,7 +168,8 @@ function iniciarAbertura(sec) {
     },
   });
 
-  function criarCena() {
+  // ---- Pintores: recebem posições em unidades da cena e desenham.
+  function pintor3d() {
     const r = criarRenderer(tela, { powerPreference: "high-performance" });
     const mundo = new T.Scene(); mundo.environment = ambiente(r);
     const luz = new T.DirectionalLight(0xffffff, 1.7); luz.position.set(-4, 4, 5); mundo.add(luz);
@@ -173,27 +178,126 @@ function iniciarAbertura(sec) {
     let pronto = Infinity;
     const folga = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 400 }) : setTimeout(ok, 30)));
     const compilar = (o) => r.compileAsync(o, cam, mundo).catch(() => {});
-    const itens = [], modelos = {};
-    let enfeites = [], saindo = [];
+    const modelos = {};
     const imagem = (arq) => { const i = new Image(); i.src = tela.dataset.imagens + "abertura/" + arq + ".webp"; return i.decode().then(() => i); };
-    const criar = async (i) => {
-      const s = sabores[i];
+    const criar = async (s) => {
       const prontas = texturasDeImagens(...await Promise.all([imagem(s.visual + "-cor"), imagem(s.visual + "-relevo")]));
-      if (itens[i]) return;
       for (const t of new Set(Object.values(prontas))) { await folga(); r.initTexture(t); }
       await folga();
       const p = new Picole(s.visual, s.v, { seg: 120, det: 1, prontas });
-      p.eixo = new T.Group(); p.eixo.add(p.grupo); p.grupo.position.y = 0.55;
+      const eixo = new T.Group(); eixo.add(p.grupo); p.grupo.position.y = 0.55;
+      p.por = (ver, x, y, z, rx, ry, rz) => { eixo.visible = ver; eixo.position.set(x, y, z); eixo.rotation.set(rx, ry, rz); };
+      p.soPalito = () => { p.massa.visible = false; };
+      await compilar(eixo);
+      roda.add(eixo);
+      return p;
+    };
+    const MAX = 60, mig = new T.InstancedMesh(new T.IcosahedronGeometry(0.1, 0), new T.MeshStandardMaterial({ roughness: 0.5 }), MAX);
+    mig.frustumCulled = false; mundo.add(mig);
+    const o3 = new T.Object3D(), cor = new T.Color();
+    for (let i = 0; i < MAX; i++) { o3.scale.setScalar(0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); mig.setColorAt(i, cor); }
+    let niveis = [1], nivel = 0;
+    const nitidez = () => { r.setPixelRatio(niveis[nivel]); r.setSize(W, H, false); };
+    return {
+      classe: "tem3d", criar, MAX,
+      async preparar(tipo) { if (!modelos[tipo]) { await folga(); modelos[tipo] = enfeite(tipo); await compilar(modelos[tipo]); } },
+      enfeite(tipo) {
+        const g = (modelos[tipo] ||= enfeite(tipo)).clone(); g.scale.setScalar(0.001); mundo.add(g);
+        return { por(x, y, z, s, rx, ry, rz) { g.scale.setScalar(s); g.position.set(x, y, z); g.rotation.set(rx, ry, rz); }, sumir() { mundo.remove(g); } };
+      },
+      tingir(k, c) { mig.setColorAt(k, cor.set(c)); mig.instanceColor.needsUpdate = true; },
+      migalhas(graos, vivos) {
+        if (!vivos && !mig.visible) return;
+        graos.forEach((g, i) => { o3.position.copy(g.p); o3.rotation.set(g.vida * 5 + i, g.vida * 3, i); o3.scale.setScalar(g.vida > 0 ? g.s * Math.min(g.vida * 3, 1) : 0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); });
+        mig.instanceMatrix.needsUpdate = true; mig.visible = vivos;
+      },
+      medir() {
+        niveis = [estreito ? 2 : 1.75, 1.4, 1.1, 0.85].map((n) => Math.min(n, devicePixelRatio || 1)).filter((n, i, v) => !i || n < v[i - 1]);
+        nivel = Math.min(nivel, niveis.length - 1); nitidez();
+        cam.aspect = W / H; cam.fov = estreito ? 31 : 24;
+        cam.setViewOffset(W, H, 0, desvio() * H, W, H);
+        cam.updateProjectionMatrix();
+      },
+      // Devolve false quando não há mais o que aliviar.
+      aliviar(media) {
+        if (nivel >= niveis.length - 1) return false;
+        nivel = media > 60 ? niveis.length - 1 : nivel + 1; nitidez();
+        return true;
+      },
+      desenhar() { r.render(mundo, cam); },
+      fim() { r.dispose(); },
+      aoPerder(f) { tela.addEventListener("webglcontextlost", f, { once: true }); },
+    };
+  }
+
+  // Versão leve: imagens dos mesmos modelos, movidas por CSS.
+  function pintorLeve() {
+    const palco = document.createElement("div"); palco.className = "abertura__leve"; palco.setAttribute("aria-hidden", "true"); tela.after(palco);
+    const base = tela.dataset.imagens + "abertura/", GRAU = 180 / Math.PI;
+    const foto = (arq) => { const i = new Image(); i.alt = ""; i.decoding = "async"; i.src = base + arq + ".webp"; return i; };
+    let px = 1;
+    // Coloca um elemento na cena; `alt` é a altura da imagem em unidades.
+    const por = (el, x, y, z, s, rz) => {
+      const f = 14 / (14 - z), t = `translate3d(${(W / 2 + (x * f) / px).toFixed(1)}px,${(H * (0.5 - desvio()) - (y * f) / px).toFixed(1)}px,0) rotate(${(-rz * GRAU).toFixed(2)}deg) scale(${Math.max(s * f, 0).toFixed(3)})`;
+      if (el.t !== t) el.style.transform = el.t = t;
+    };
+    const MAX = 26, graos = Array.from({ length: MAX }, () => { const d = document.createElement("i"); d.hidden = true; palco.append(d); return d; });
+    return {
+      classe: "temleve", MAX,
+      async criar(s) {
+        const el = document.createElement("div"), fases = [foto(s.visual), ...[1, 2, 3, 4].map((n) => foto(`${s.visual}-m${n}`)), foto("palito")];
+        el.className = "abertura__picole"; await fases[0].decode(); el.append(fases[0]); palco.append(el);
+        fases.slice(1).forEach((f) => f.decode().catch(() => {}));
+        let n = 0, ultimaZ = null;
+        const fase = (k) => { if (el.firstChild !== fases[k]) el.replaceChildren(fases[k]); };
+        return {
+          v: s.v,
+          morder() { const m = MORDIDAS[n]; if (!m) return null; n++; return { x: m[0], y: m[1], r: m[2], f: 0 }; },
+          aplicar() { fase(n); }, soPalito() { fase(5); }, inteiro() { n = 0; fase(0); },
+          get acabou() { return n >= MORDIDAS.length; },
+          por(ver, x, y, z, rx, ry, rz) {
+            if (el.hidden === ver) el.hidden = !ver;
+            if (!ver) return;
+            const zi = 50 + Math.round(z * 4); if (zi !== ultimaZ) el.style.zIndex = ultimaZ = zi;
+            por(el, x, y - 0.07, z, 1, rz);
+          },
+        };
+      },
+      async preparar(tipo) { await Promise.all([0, 1].map((k) => foto(`enfeite-${tipo}-${k}`).decode().catch(() => {}))); },
+      enfeite(tipo, i) {
+        const el = foto(`enfeite-${tipo}-${i % 2}`); el.className = "abertura__enfeite"; palco.append(el);
+        let z0 = null;
+        return { por(x, y, z, s, rx, ry, rz) { if (z0 === null) el.style.zIndex = z0 = 50 + Math.round(z * 4); por(el, x, y, z, s, rz + (rx - 0.4) * 0.5); }, sumir() { el.remove(); } };
+      },
+      tingir(k, c) { graos[k].style.background = c; },
+      migalhas(lista) { lista.forEach((g, k) => { const d = graos[k], v = g.vida > 0; if (d.hidden === v) d.hidden = !v; if (v) por(d, g.p.x, g.p.y, g.p.z, g.s * Math.min(g.vida * 3, 1), g.vida * 5 + k); }); },
+      medir() { px = escala(); palco.style.setProperty("--u", 1 / px + "px"); },
+      // Aparelho muito fraco: tira o balanço contínuo e só move o que a pessoa mexer.
+      aliviar() { if (calmaria) return true; calmaria = true; return true; },
+      desenhar() {}, fim() { palco.remove(); }, aoPerder() {},
+    };
+  }
+  let calmaria = false;
+  // No celular o picolé sobe para dar lugar ao texto.
+  function desvio() { return estreito ? 0.125 : 0.03; }
+  // Unidades da cena por pixel, na distância do picolé do meio.
+  function escala() { return (2 * Math.tan(((estreito ? 31 : 24) * Math.PI) / 360) * 14) / H; }
+
+  // ---- Cena: roda, molas, mordidas e arrasto; igual nos dois pintores.
+  function criarCena(leve) {
+    const P = leve ? pintorLeve() : pintor3d(), itens = [], fimCena = new AbortController(), ouvir = { signal: fimCena.signal };
+    let enfeites = [], saindo = [], pronto = Infinity;
+    const criar = async (i) => {
+      const p = await P.criar(sabores[i]);
       p.sobe = new Mola(-7, 80, 12); p.sobe.alvo = 0;
       p.giro = new Mola(0, 120, 9); p.inclina = new Mola(0, 60, 14); p.anim = null; p.volta = 0;
-      await compilar(p.eixo);
-      roda.add(p.eixo); itens[i] = p;
+      itens[i] = p;
     };
     // O primeiro sabor aparece logo; os outros entram em fila, sem travar a tela.
     (async () => {
-      for (const i of new Set([0, 1 % N, N - 1, ...Array(N).keys()])) try { await criar(i); } catch (e) { /* sem a textura, este sabor fica de fora */ }
+      for (const i of new Set([0, 1 % N, N - 1, ...Array(N).keys()])) try { await criar(i); } catch (e) { /* sem a imagem, este sabor fica de fora */ }
       // Frutas e enfeites de todos os sabores, prontos antes do primeiro clique.
-      for (const s of sabores) { const t = s.v.abre.enfeite; if (!modelos[t]) { await folga(); modelos[t] = enfeite(t); await compilar(modelos[t]); } }
+      for (const s of sabores) await P.preparar(s.v.abre.enfeite);
       pronto = performance.now();
     })();
 
@@ -201,51 +305,37 @@ function iniciarAbertura(sec) {
     const LUGARES = [[-2.35, 1.75, -0.6, 0.85], [2.5, 1.55, -0.8, 0.72], [-2.05, -0.35, 1.5, 0.5], [2.0, -0.75, 1.8, 0.74], [-5.3, 2.2, -2.6, 0.9], [5.9, -1.3, -2.4, 0.9], [1.35, 2.15, 1.4, 0.36]];
     function enfeitar(tipo) {
       saindo.push(...enfeites); enfeites.forEach((e) => { e.esc.alvo = 0; e.vy = 2 + Math.random() * 3; });
-      const m = (modelos[tipo] ||= enfeite(tipo));
       enfeites = LUGARES.slice(0, estreito ? 5 : 7).map(([x, y, z, s], i) => {
-        const g = m.clone(); mundo.add(g);
-        const e = { g, x, y, z, s, i, esc: new Mola(0, 90 - i * 6, 9), vy: 0, atraso: 0.12 + i * 0.05, rot: [i * 1.3, i * 2.1, i * 0.7], px: new Mola(0, 40, 7), py: new Mola(0, 40, 7) };
-        g.scale.setScalar(0.001);
-        return e;
+        return { g: P.enfeite(tipo, i), x, y, z, s, i, esc: new Mola(0, 90 - i * 6, 9), vy: 0, atraso: 0.12 + i * 0.05, rot: [i * 1.3, i * 2.1, i * 0.7], px: new Mola(0, 40, 7), py: new Mola(0, 40, 7) };
       });
     }
 
     // Migalhas da mordida.
-    const MAX = 60, mig = new T.InstancedMesh(new T.IcosahedronGeometry(0.1, 0), new T.MeshStandardMaterial({ roughness: 0.5 }), MAX);
-    mig.frustumCulled = false; mundo.add(mig);
-    const graos = Array.from({ length: MAX }, () => ({ vida: 0, p: new T.Vector3(), v: new T.Vector3(), s: 1 }));
-    const o3 = new T.Object3D(), cor = new T.Color(); let proximo = 0;
-    for (let i = 0; i < MAX; i++) { o3.scale.setScalar(0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); mig.setColorAt(i, cor); }
+    const graos = Array.from({ length: P.MAX }, () => ({ vida: 0, p: new T.Vector3(), v: new T.Vector3(), s: 1 }));
+    let proximo = 0;
 
     const rato = { x: 0, y: 0 }, incX = new Mola(0, 60, 11), incY = new Mola(0, 60, 11);
     let agarrado = false, x0 = 0, xAnt = 0, tAnt = 0, vel = 0, andou = 0, p0 = 0, vy0 = 0;
     const largura = () => (estreito ? 2.9 : 4.7);
-    let px = 1, niveis = [1], nivel = 0, soma = 0, conta = 0, ruins = 0;
+    let px = 1, soma = 0, conta = 0, ruins = 0;
     // Se o aparelho não dá conta, a nitidez do 3D baixa aos poucos até ficar
-    // liso. Em último caso, fica a foto do picolé no lugar do 3D.
-    const fixo = new URLSearchParams(location.search).has("3d");
+    // liso. Em último caso, entra a versão leve.
+    const fixo = !leve && url.has("3d");
     function cadencia(ms) {
       if (fixo || performance.now() < pronto + 1200 || ms > 1500) return;
       soma += ms; conta++;
       if (conta < 24 && soma < 1500) return;
       const media = soma / conta; soma = conta = 0;
-      if (media > 22 && nivel < niveis.length - 1) { nivel = media > 60 ? niveis.length - 1 : nivel + 1; r.setPixelRatio(niveis[nivel]); r.setSize(W, H, false); }
-      else if (media > 75 && ++ruins >= 2) desistir(); else if (media <= 75) ruins = 0;
+      if (media > (leve ? 45 : 22) && P.aliviar(media)) return;
+      if (media > 50 && !leve) { if (++ruins >= 2) desistir(); } else ruins = 0;
     }
     function desistir() {
-      sec.classList.remove("tem3d"); cena = null; r.dispose(); tela.style.pointerEvents = "none"; $("[data-morder]", sec).hidden = true;
-      const i = ((Math.round(pos.alvo) % N) + N) % N; pos.v = pos.alvo = i; trocar(i);
+      fimCena.abort(); P.fim(); pos.vel = 0; pos.v = pos.alvo = Math.round(pos.alvo);
+      cena = criarCena(true);
     }
 
     function medirCena() {
-      niveis = [estreito ? 2 : 1.75, 1.4, 1.1, 0.85].map((n) => Math.min(n, devicePixelRatio || 1)).filter((n, i, v) => !i || n < v[i - 1]);
-      nivel = Math.min(nivel, niveis.length - 1);
-      r.setPixelRatio(niveis[nivel]); r.setSize(W, H, false);
-      cam.aspect = W / H; cam.fov = estreito ? 31 : 24; 
-      // No celular o picolé sobe para dar lugar ao texto.
-      cam.setViewOffset(W, H, 0, estreito ? H * 0.125 : H * 0.03, W, H);
-      cam.updateProjectionMatrix();
-      px = (2 * Math.tan((cam.fov * Math.PI) / 360) * 14) / H;
+      px = escala(); P.medir();
     }
     medirCena();
 
@@ -253,7 +343,7 @@ function iniciarAbertura(sec) {
       if (e.button) return;
       agarrado = true; andou = 0; vel = 0; x0 = xAnt = e.clientX; vy0 = e.clientY; tAnt = e.timeStamp; p0 = pos.v; pos.vel = 0;
       tela.setPointerCapture(e.pointerId); tela.classList.add("agarrado");
-    });
+    }, ouvir);
     tela.addEventListener("pointermove", (e) => {
       const b = sec.getBoundingClientRect();
       rato.x = ((e.clientX - b.left) / W) * 2 - 1; rato.y = ((e.clientY - b.top) / H) * 2 - 1;
@@ -263,7 +353,7 @@ function iniciarAbertura(sec) {
       const dt = Math.max(e.timeStamp - tAnt, 1);
       vel = vel * 0.6 + ((-(e.clientX - xAnt) * px) / largura() / dt) * 1000 * 0.4;
       xAnt = e.clientX; tAnt = e.timeStamp;
-    });
+    }, ouvir);
     const soltar = (e) => {
       if (!agarrado) return;
       agarrado = false; tela.classList.remove("agarrado");
@@ -274,8 +364,8 @@ function iniciarAbertura(sec) {
         if (Math.abs(lado) > largura() * 0.55) passo(Math.sign(lado)); else morder();
       }
     };
-    tela.addEventListener("pointerup", soltar); tela.addEventListener("pointercancel", soltar);
-    $("[data-morder]", sec).addEventListener("click", morder);
+    tela.addEventListener("pointerup", soltar, ouvir); tela.addEventListener("pointercancel", soltar, ouvir);
+    $("[data-morder]", sec).addEventListener("click", morder, ouvir);
 
     function morder() {
       const p = itens[((Math.round(pos.alvo) % N) + N) % N];
@@ -285,13 +375,12 @@ function iniciarAbertura(sec) {
       p.giro.vel += b.x > 0 ? 3.2 : -3.2; p.sobe.vel -= 5;
       const miolo = p.v.i || p.v.c;
       for (let i = 0; i < 13; i++) {
-        const g = graos[proximo], k = proximo; proximo = (proximo + 1) % MAX;
+        const g = graos[proximo], k = proximo; proximo = (proximo + 1) % P.MAX;
         g.vida = 1.5; g.s = 0.4 + Math.random() * 1.1;
         g.p.set(b.x * 0.8 + (Math.random() - 0.5) * 0.7, b.y - b.r * 0.75 + 0.55 + Math.random() * 0.3, 0.45);
         g.v.set((Math.random() - 0.5) * 4 + b.x * 2, 1.5 + Math.random() * 3.2, 1 + Math.random() * 2);
-        mig.setColorAt(k, cor.set(Math.random() < 0.5 ? p.v.c : miolo));
+        P.tingir(k, Math.random() < 0.5 ? p.v.c : miolo);
       }
-      mig.instanceColor.needsUpdate = true;
     }
 
     const c = {
@@ -305,17 +394,16 @@ function iniciarAbertura(sec) {
         for (const g of graos) if (g.vida > 0) { g.vida -= dt; g.v.y -= 15 * dt; g.p.addScaledVector(g.v, dt); }
       },
       quadro(dt, t) {
-        const anda = CALMO.matches ? 0 : 1;
+        const anda = CALMO.matches || calmaria ? 0 : 1;
         itens.forEach((p, i) => {
           if (!p) return;
           let d = (((i - pos.v) % N) + N) % N; if (d > N / 2) d -= N;
           const a = Math.abs(d);
-          p.eixo.visible = a < 2.6;
-          p.eixo.position.set(d * largura() * (1 - a * 0.05), p.sobe.v + (estreito ? -0.28 : 0.85) * Math.min(a, 1.4) + Math.sin(t * 1.15 + i) * 0.07 * anda, -Math.pow(a, 1.15) * 3.4);
-          p.eixo.rotation.set(incY.v * 0.16 + p.inclina.passo(dt), incX.v * 0.42 - d * 0.55 + Math.sin(t * 0.7 + i) * 0.1 * anda - 0.22, -0.12 - d * 0.1 + p.giro.v * 0.14);
+          p.por(a < 2.6, d * largura() * (1 - a * 0.05), p.sobe.v + (estreito ? -0.28 : 0.85) * Math.min(a, 1.4) + Math.sin(t * 1.15 + i) * 0.07 * anda, -Math.pow(a, 1.15) * 3.4,
+            incY.v * 0.16 + p.inclina.passo(dt), incX.v * 0.42 - d * 0.55 + Math.sin(t * 0.7 + i) * 0.1 * anda - 0.22, -0.12 - d * 0.1 + p.giro.v * 0.14);
           if (p.anim) {
             p.anim.t += dt / (CALMO.matches ? 0.01 : 0.13); p.anim.b.f = Math.min(p.anim.t, 1); p.aplicar();
-            if (p.anim.t >= 1) { p.anim = null; if (p.acabou) { p.massa.visible = false; p.volta = 0.9; } }
+            if (p.anim.t >= 1) { p.anim = null; if (p.acabou) { p.soPalito(); p.volta = 0.9; } }
           }
           if (p.volta > 0) { // só o palito: cai e volta inteiro
             p.volta -= dt;
@@ -326,21 +414,18 @@ function iniciarAbertura(sec) {
         const gx = estreito ? 0.66 : 1;
         for (const e of [...enfeites, ...saindo]) {
           const s = Math.max(e.esc.v, 0.001) * e.s * (estreito ? 0.62 : 1);
-          e.g.scale.setScalar(s);
-          e.g.position.set(e.x * gx + e.px.v, e.y + e.py.v + Math.sin(t * 0.9 + e.i * 2) * 0.13 * anda, e.z);
-          e.g.rotation.set(e.rot[0] * 0.35 + 0.4 + Math.sin(t * 0.5 + e.i) * 0.3 * anda, e.rot[1] + t * 0.22 * anda, e.rot[2] * 0.4);
+          e.g.por(e.x * gx + e.px.v, e.y + e.py.v + Math.sin(t * 0.9 + e.i * 2) * 0.13 * anda, e.z, s,
+            e.rot[0] * 0.35 + 0.4 + Math.sin(t * 0.5 + e.i) * 0.3 * anda, e.rot[1] + t * 0.22 * anda, e.rot[2] * 0.4);
         }
-        saindo = saindo.filter((e) => { if (e.y < -9 || e.esc.v < 0.01) { mundo.remove(e.g); return false; } return true; });
-        const vivos = graos.some((g) => g.vida > 0);
-        if (vivos || mig.visible) graos.forEach((g, i) => { o3.position.copy(g.p); o3.rotation.set(g.vida * 5 + i, g.vida * 3, i); o3.scale.setScalar(g.vida > 0 ? g.s * Math.min(g.vida * 3, 1) : 0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); });
-        if (vivos || mig.visible) mig.instanceMatrix.needsUpdate = true;
-        mig.visible = vivos;
-        r.render(mundo, cam);
-        if (itens[0]) sec.classList.add("tem3d");
+        saindo = saindo.filter((e) => { if (e.y < -9 || e.esc.v < 0.01) { e.g.sumir(); return false; } return true; });
+        P.migalhas(graos, graos.some((g) => g.vida > 0));
+        P.desenhar();
+        if (!mostrou && itens[((Math.round(pos.alvo) % N) + N) % N]) { mostrou = true; sec.classList.remove("tem3d", "temleve"); sec.classList.add(P.classe); }
       },
     };
-    enfeitar(sabores[0].v.abre.enfeite);
-    tela.addEventListener("webglcontextlost", desistir);
+    let mostrou = false;
+    enfeitar(sabores[Math.max(atual, 0)].v.abre.enfeite);
+    P.aoPerder(desistir);
     return c;
   }
 }

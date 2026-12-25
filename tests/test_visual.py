@@ -51,8 +51,12 @@ def test_imagens_existem():
     for chave in PRODUTOS:
         assert (ESTATICOS / "img" / "produtos" / f"{chave}.webp").is_file(), chave
     for chave in ABERTURA:
-        for fim in ("", "-cor", "-relevo"):
+        for fim in ("", "-cor", "-relevo", "-m1", "-m2", "-m3", "-m4"):
             assert (ESTATICOS / "img" / "abertura" / f"{chave}{fim}.webp").is_file(), chave + fim
+    for tipo in {VISUAIS[c]["abre"]["enfeite"] for c in ABERTURA}:
+        for k in (0, 1):
+            assert (ESTATICOS / "img" / "abertura" / f"enfeite-{tipo}-{k}.webp").is_file(), tipo
+    assert (ESTATICOS / "img" / "abertura" / "palito.webp").is_file()
     assert all("abre" in VISUAIS[c] for c in ABERTURA)
 
 

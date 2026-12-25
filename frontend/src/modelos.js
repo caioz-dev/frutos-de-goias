@@ -278,6 +278,8 @@ function palito() {
   return m;
 }
 
+// Onde cada mordida acerta: x, y e raio.
+export const MORDIDAS = [[0.52, 1.62, 0.92], [-0.55, 1.3, 1.05], [0.35, 0.55, 1.12], [-0.45, 0.05, 1.15], [0.15, -0.75, 1.5]];
 export class Picole {
   constructor(id, v, { semPalito = false, seg = 112, det = 1, tam = 512, prontas = null } = {}) {
     this.id = id; this.v = v;
@@ -318,9 +320,8 @@ export class Picole {
   // Prepara a próxima mordida; devolve null quando só sobrou o palito.
   morder(rnd = Math.random) {
     const n = this.mordidas.length;
-    const planos = [[0.52, 1.62, 0.92], [-0.55, 1.3, 1.05], [0.35, 0.55, 1.12], [-0.45, 0.05, 1.15], [0.15, -0.75, 1.5]];
-    if (n >= planos.length) return null;
-    const [x, y, r] = planos[n];
+    if (n >= MORDIDAS.length) return null;
+    const [x, y, r] = MORDIDAS[n];
     const b = { x: x + (rnd() - 0.5) * 0.12, y, r, f: 0 };
     this.mordidas.push(b);
     return b;
