@@ -508,6 +508,9 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
   próprio cliente logo após o envio. O número do pedido dessa tela vem da sessão, então trocar o
   número na URL não mostra o pedido de outra pessoa. A tela vale por **30 minutos** a partir da
   criação do pedido (conferido no banco); depois, só a consulta pública.
+- Em produção o site acessa o banco com a role `frutos_app` (`app/role_aplicacao.sql`), que só tem as
+  permissões que as rotas usam: não apaga pedidos, não altera tabelas, não cria usuários nem troca
+  senhas. O dono do banco fica só para os comandos do terminal.
 - A **consulta pública** exige número **e** telefone, mostra apenas status, datas e itens, e
   responde com a mesma mensagem genérica quando o número não existe ou o telefone não confere.
 - O servidor roda com `debug=False` (no PC, em `servidor.py`; em produção, forçado pela fábrica
