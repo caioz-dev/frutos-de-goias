@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.visual import ABERTURA, CERRADO, FOTOS, PADRAO, PRODUTOS, VISUAIS, imagem_do_sabor, visual_do_sabor
+from app.visual import ABERTURA, CERRADO, FOTOS, PADRAO, PRODUTOS, VISUAIS, imagem_do_sabor, miniatura_do_sabor, visual_do_sabor
 from seed import SABORES
 
 ESTATICOS = Path(__file__).resolve().parent.parent / "public" / "static"
@@ -33,6 +33,12 @@ def test_embalagem_com_nome_so_para_o_proprio_sabor():
     assert imagem_do_sabor("Ninho Zero") == "img/produtos/ninho-zero.webp"  # sem foto original
     assert imagem_do_sabor("Manga com Pimenta") == "img/sabores/manga.webp"
     assert all(imagem_do_sabor(n).startswith(("img/fotos/", "img/produtos/")) for nomes in SABORES.values() for n in nomes)
+
+
+def test_miniaturas_existem():
+    nomes = [n for ns in SABORES.values() for n in ns] + ["Manga com Pimenta", "Sabor Inventado"]
+    for nome in nomes:
+        assert (ESTATICOS / miniatura_do_sabor(nome)).is_file(), nome
 
 
 def test_imagens_existem():

@@ -22,10 +22,18 @@ class Mola {
 
 // ---------------------------------------------------------------- laço
 const partes = [];
-let antes = 0;
+let antes = 0, rodando = false;
+function acordar() {
+  if (rodando) return;
+  rodando = true;
+  requestAnimationFrame((t) => { antes = t - 16; laco(t); });
+}
 function laco(t) {
-  const dt = Math.min((t - antes) / 1000, 0.05); antes = t;
+  const real = t - antes, dt = Math.min(real / 1000, 0.05); antes = t;
+  // Nada na tela: o laço para e só volta quando uma parte aparecer.
+  if (!partes.some((p) => p.visivel)) { rodando = false; return; }
   for (const p of partes) if (p.visivel) {
+    p.cadencia?.(real);
     // Passos curtos deixam as molas estáveis mesmo com o celular lento.
     for (let r = dt; r > 0; r -= 1 / 90) p.fisica?.(Math.min(r, 1 / 90));
     p.quadro(dt, t / 1000);
@@ -34,8 +42,15 @@ function laco(t) {
 }
 function registrar(el, p) {
   p.visivel = false; partes.push(p);
-  new IntersectionObserver((e) => { p.visivel = e[e.length - 1].isIntersecting; }, { rootMargin: "80px" }).observe(el);
+  new IntersectionObserver((e) => { p.visivel = e[e.length - 1].isIntersecting; if (p.visivel) acordar(); }, { rootMargin: "0px" }).observe(el);
 }
+
+// Posições medidas só quando a página muda de tamanho. Perguntar a cada quadro
+// obrigaria o navegador a recalcular a página inteira.
+const medidas = [];
+function medirSempreQueMudar(f) { medidas.push(f); f(); }
+new ResizeObserver(() => medidas.forEach((f) => f())).observe(document.body);
+const topoDe = (el) => el.getBoundingClientRect().top + scrollY;
 
 // ---------------------------------------------------------------- calda
 // Contorno de calda escorrendo: pingos arredondados e vãos em arco.
@@ -56,6 +71,7 @@ function criarGotas(semente, w) {
 }
 
 // ---------------------------------------------------------------- 1. abertura
+const pingosEl = $("[data-pingos]");
 const abertura = $("[data-abertura]");
 if (abertura) iniciarAbertura(abertura);
 
@@ -108,7 +124,7 @@ function iniciarAbertura(sec) {
       sec.style.setProperty("--campo", a.campo);
       sec.style.setProperty("--letra", a.letra); sec.style.setProperty("--letra-texto", a.texto);
     }
-    document.documentElement.style.setProperty("--campo", a.campo);
+    pingosEl?.style.setProperty("--campo", a.campo);
     $('meta[name="theme-color"]')?.setAttribute("content", a.campo);
     foto.src = tela.dataset.imagens + "abertura/" + s.visual + ".webp";
     cena?.enfeitar(a.enfeite);
@@ -122,7 +138,9 @@ function iniciarAbertura(sec) {
   let cena = null;
   medir(); trocar(0, false);
   document.fonts?.ready.then(ajustarNome);
-  addEventListener("resize", () => { medir(); cena?.medir(); });
+  // No celular a barra do navegador some e volta ao rolar; isso dispara
+  // "resize" sem mudar o tamanho da abertura, e aí não há nada a refazer.
+  new ResizeObserver(() => { if (sec.clientWidth !== W || sec.clientHeight !== H) { medir(); cena?.medir(); } }).observe(sec);
 
   try { cena = criarCena(); } catch (e) { $("[data-morder]", sec).hidden = true; }
   const quadroCortina = (dt) => {
@@ -137,6 +155,7 @@ function iniciarAbertura(sec) {
     if (t >= 1) { sec.style.setProperty("--campo", transicao.cor); cortina.setAttribute("d", ""); transicao = null; }
   };
   registrar(sec, {
+    cadencia: (ms) => cena?.cadencia(ms),
     fisica: (dt) => { if (!cena?.agarrado) pos.passo(dt); cena?.fisica(dt); },
     quadro: (dt, t) => {
       const i = ((Math.round(pos.v) % N) + N) % N;
@@ -151,27 +170,35 @@ function iniciarAbertura(sec) {
     const luz = new T.DirectionalLight(0xffffff, 1.7); luz.position.set(-4, 4, 5); mundo.add(luz);
     const cam = new T.PerspectiveCamera(24, 1, 0.1, 60); cam.position.set(0, 0, 14);
     const roda = new T.Group(); mundo.add(roda);
-    const itens = [];
+    let pronto = Infinity;
+    const folga = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 400 }) : setTimeout(ok, 30)));
+    const compilar = (o) => r.compileAsync(o, cam, mundo).catch(() => {});
+    const itens = [], modelos = {};
+    let enfeites = [], saindo = [];
     const imagem = (arq) => { const i = new Image(); i.src = tela.dataset.imagens + "abertura/" + arq + ".webp"; return i.decode().then(() => i); };
     const criar = async (i) => {
       const s = sabores[i];
       const prontas = texturasDeImagens(...await Promise.all([imagem(s.visual + "-cor"), imagem(s.visual + "-relevo")]));
       if (itens[i]) return;
+      for (const t of new Set(Object.values(prontas))) { await folga(); r.initTexture(t); }
+      await folga();
       const p = new Picole(s.visual, s.v, { seg: 120, det: 1, prontas });
       p.eixo = new T.Group(); p.eixo.add(p.grupo); p.grupo.position.y = 0.55;
       p.sobe = new Mola(-7, 80, 12); p.sobe.alvo = 0;
       p.giro = new Mola(0, 120, 9); p.inclina = new Mola(0, 60, 14); p.anim = null; p.volta = 0;
+      await compilar(p.eixo);
       roda.add(p.eixo); itens[i] = p;
     };
     // O primeiro sabor aparece logo; os outros entram em fila, sem travar a tela.
     (async () => {
       for (const i of new Set([0, 1 % N, N - 1, ...Array(N).keys()])) try { await criar(i); } catch (e) { /* sem a textura, este sabor fica de fora */ }
+      // Frutas e enfeites de todos os sabores, prontos antes do primeiro clique.
+      for (const s of sabores) { const t = s.v.abre.enfeite; if (!modelos[t]) { await folga(); modelos[t] = enfeite(t); await compilar(modelos[t]); } }
+      pronto = performance.now();
     })();
 
     // Enfeites (fruta, chocolate, bolhas) em volta do picolé.
     const LUGARES = [[-2.35, 1.75, -0.6, 0.85], [2.5, 1.55, -0.8, 0.72], [-2.05, -0.35, 1.5, 0.5], [2.0, -0.75, 1.8, 0.74], [-5.3, 2.2, -2.6, 0.9], [5.9, -1.3, -2.4, 0.9], [1.35, 2.15, 1.4, 0.36]];
-    let enfeites = [], saindo = [];
-    const modelos = {};
     function enfeitar(tipo) {
       saindo.push(...enfeites); enfeites.forEach((e) => { e.esc.alvo = 0; e.vy = 2 + Math.random() * 3; });
       const m = (modelos[tipo] ||= enfeite(tipo));
@@ -193,10 +220,27 @@ function iniciarAbertura(sec) {
     const rato = { x: 0, y: 0 }, incX = new Mola(0, 60, 11), incY = new Mola(0, 60, 11);
     let agarrado = false, x0 = 0, xAnt = 0, tAnt = 0, vel = 0, andou = 0, p0 = 0, vy0 = 0;
     const largura = () => (estreito ? 2.9 : 4.7);
-    let px = 1;
+    let px = 1, niveis = [1], nivel = 0, soma = 0, conta = 0, ruins = 0;
+    // Se o aparelho não dá conta, a nitidez do 3D baixa aos poucos até ficar
+    // liso. Em último caso, fica a foto do picolé no lugar do 3D.
+    const fixo = new URLSearchParams(location.search).has("3d");
+    function cadencia(ms) {
+      if (fixo || performance.now() < pronto + 1200 || ms > 1500) return;
+      soma += ms; conta++;
+      if (conta < 24 && soma < 1500) return;
+      const media = soma / conta; soma = conta = 0;
+      if (media > 22 && nivel < niveis.length - 1) { nivel = media > 60 ? niveis.length - 1 : nivel + 1; r.setPixelRatio(niveis[nivel]); r.setSize(W, H, false); }
+      else if (media > 75 && ++ruins >= 2) desistir(); else if (media <= 75) ruins = 0;
+    }
+    function desistir() {
+      sec.classList.remove("tem3d"); cena = null; r.dispose(); tela.style.pointerEvents = "none"; $("[data-morder]", sec).hidden = true;
+      const i = ((Math.round(pos.alvo) % N) + N) % N; pos.v = pos.alvo = i; trocar(i);
+    }
 
     function medirCena() {
-      r.setPixelRatio(Math.min(devicePixelRatio || 1, estreito ? 2 : 1.75)); r.setSize(W, H, false);
+      niveis = [estreito ? 2 : 1.75, 1.4, 1.1, 0.85].map((n) => Math.min(n, devicePixelRatio || 1)).filter((n, i, v) => !i || n < v[i - 1]);
+      nivel = Math.min(nivel, niveis.length - 1);
+      r.setPixelRatio(niveis[nivel]); r.setSize(W, H, false);
       cam.aspect = W / H; cam.fov = estreito ? 31 : 24; 
       // No celular o picolé sobe para dar lugar ao texto.
       cam.setViewOffset(W, H, 0, estreito ? H * 0.125 : H * 0.03, W, H);
@@ -252,7 +296,7 @@ function iniciarAbertura(sec) {
 
     const c = {
       get agarrado() { return agarrado; },
-      medir: medirCena, enfeitar,
+      medir: medirCena, enfeitar, cadencia,
       fisica(dt) {
         incX.alvo = rato.x; incY.alvo = rato.y; incX.passo(dt); incY.passo(dt);
         for (const p of itens) if (p) { p.sobe.passo(dt); p.giro.passo(dt); }
@@ -287,29 +331,33 @@ function iniciarAbertura(sec) {
           e.g.rotation.set(e.rot[0] * 0.35 + 0.4 + Math.sin(t * 0.5 + e.i) * 0.3 * anda, e.rot[1] + t * 0.22 * anda, e.rot[2] * 0.4);
         }
         saindo = saindo.filter((e) => { if (e.y < -9 || e.esc.v < 0.01) { mundo.remove(e.g); return false; } return true; });
-        graos.forEach((g, i) => { o3.position.copy(g.p); o3.rotation.set(g.vida * 5 + i, g.vida * 3, i); o3.scale.setScalar(g.vida > 0 ? g.s * Math.min(g.vida * 3, 1) : 0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); });
-        mig.instanceMatrix.needsUpdate = true;
+        const vivos = graos.some((g) => g.vida > 0);
+        if (vivos || mig.visible) graos.forEach((g, i) => { o3.position.copy(g.p); o3.rotation.set(g.vida * 5 + i, g.vida * 3, i); o3.scale.setScalar(g.vida > 0 ? g.s * Math.min(g.vida * 3, 1) : 0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); });
+        if (vivos || mig.visible) mig.instanceMatrix.needsUpdate = true;
+        mig.visible = vivos;
         r.render(mundo, cam);
         if (itens[0]) sec.classList.add("tem3d");
       },
     };
     enfeitar(sabores[0].v.abre.enfeite);
-    tela.addEventListener("webglcontextlost", () => sec.classList.remove("tem3d"));
+    tela.addEventListener("webglcontextlost", desistir);
     return c;
   }
 }
 
 // ---------------------------------------------------------------- 2. pingos
-const pingos = $("[data-pingos]");
+const pingos = pingosEl;
 if (pingos) {
   const caminho = $("path", pingos), dono = pingos.parentElement;
-  let w = 0, gotas = [];
+  let w = 0, gotas = [], y0 = 0, vh = 1, ultimo = -1;
+  medirSempreQueMudar(() => { y0 = topoDe(dono); vh = innerHeight; if (w !== dono.clientWidth) { w = dono.clientWidth; gotas = criarGotas("calda", w); ultimo = -1; } });
   registrar(dono, {
     fisica: (dt) => gotas.forEach((g) => g.mola.passo(dt)),
     quadro: () => {
-      if (w !== dono.clientWidth) { w = dono.clientWidth; gotas = criarGotas("calda", w); }
       // Quanto mais a pessoa rola, mais a calda escorre.
-      const p = limita(1 - dono.getBoundingClientRect().top / innerHeight, 0, 1), alt = w < 760 ? 105 : 210;
+      const p = limita(1 - (y0 - scrollY) / vh, 0, 1), alt = w < 760 ? 105 : 210;
+      if (scrollY > y0 + 300 || (p === ultimo && gotas.every((g) => g.mola.parada))) return; // parada ou fora da tela
+      ultimo = p;
       gotas.forEach((g) => { g.mola.alvo = (0.12 + p * 1.05) * g.t; g.h = g.mola.v * alt; });
       caminho.setAttribute("d", calda(w, 14, gotas, -1));
     },
@@ -323,8 +371,10 @@ if (cerrado) {
   const v = versao(cone);
   $(".casquinha__bola--parada", casq)?.remove();
   $("[data-ajuda-cerrado]", cerrado).hidden = false;
-  let pilha = [], fora = [], S = 1, ultimoY = scrollY, vez = 0, comecou = false;
+  let pilha = [], fora = [], S = 1, ultimoY = scrollY, vez = 0, comecou = false, topo = 0, altura = 0;
+  medirSempreQueMudar(() => { S = cone.clientWidth / 0.72; topo = topoDe(casq); altura = casq.clientHeight; });
   const giro = new Mola(0, 60, 5);
+  let dormindo = false;
 
   linhas.forEach((li, i) => {
     const rot = $(".cerrado__nome", li), b = document.createElement("button"), mais = document.createElement("div"), d = document.createElement("div");
@@ -366,12 +416,14 @@ if (cerrado) {
       fora.forEach((b) => { b.sai += dt / 0.28; });
     },
     quadro: () => {
-      S = cone.clientWidth / 0.72;
-      const r = casq.getBoundingClientRect();
-      if (!comecou && r.top < innerHeight * 0.72 && r.bottom > 0) {
+      const y = topo - scrollY;
+      if (!comecou && y < innerHeight * 0.72 && y + altura > 0) {
         comecou = true; por(0);
         if (linhas.length > 2) { setTimeout(() => pilha.length === 1 && por(1), 520); setTimeout(() => pilha.length === 2 && por(2), 1040); }
       }
+      const quieta = giro.parada && !fora.length && pilha.every((b) => b.y.parada && b.x.parada && b.am.parada);
+      if (quieta && dormindo) return;
+      dormindo = quieta;
       casq.style.setProperty("--giro", (giro.v * 0.25).toFixed(2) + "deg");
       const pinta = (b, some = 0) => {
         const a = b.am.v;
@@ -382,4 +434,4 @@ if (cerrado) {
     },
   });
 }
-requestAnimationFrame((t) => { antes = t; laco(t); });
+acordar();

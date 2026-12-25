@@ -50,7 +50,16 @@
   // quantidade, sem dados pessoais). O formulário de pedido já abre preenchido.
   var CHAVE = "caixa", MAX = 9999;
   var caixa = {};
-  try { caixa = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) { caixa = {}; }
+  function lerCaixa() {
+    var lida = {};
+    try { lida = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) { /* vazia ou modo privado */ }
+    caixa = {};
+    Object.keys(lida).forEach(function (id) {
+      var n = parseInt(lida[id], 10);
+      if (/^\d+$/.test(id) && n > 0) caixa[id] = Math.min(n, MAX);
+    });
+  }
+  lerCaixa();
 
   function guardar(id, n) {
     n = Math.max(0, Math.min(MAX, parseInt(n, 10) || 0));
@@ -58,6 +67,16 @@
     try { localStorage.setItem(CHAVE, JSON.stringify(caixa)); } catch (e) { /* modo privado */ }
     document.dispatchEvent(new CustomEvent("caixa", { detail: { id: String(id) } }));
   }
+  // Voltar pelo botão do navegador ou mudar em outra aba: a tela acompanha.
+  function sincronizar() {
+    var antigas = Object.keys(caixa);
+    lerCaixa();
+    antigas.concat(Object.keys(caixa)).filter(function (id, i, v) { return v.indexOf(id) === i; }).forEach(function (id) {
+      document.dispatchEvent(new CustomEvent("caixa", { detail: { id: id } }));
+    });
+  }
+  window.addEventListener("pageshow", function (e) { if (e.persisted) sincronizar(); });
+  window.addEventListener("storage", function (e) { if (e.key === CHAVE) sincronizar(); });
   if (document.querySelector("[data-limpar-caixa]")) {
     try { localStorage.removeItem(CHAVE); } catch (e) { /* modo privado */ }
     caixa = {};
@@ -224,6 +243,13 @@
     });
     form.addEventListener("input", atualizar);
     atualizar();
+    // Dois toques em "Enviar" não viram dois pedidos.
+    var enviar = form.querySelector(".barra-envio button"), rotulo = enviar.textContent, enviando = false;
+    form.addEventListener("submit", function (e) {
+      if (enviando) { e.preventDefault(); return; }
+      enviando = true; enviar.textContent = "Enviando…"; enviar.setAttribute("aria-disabled", "true");
+    });
+    window.addEventListener("pageshow", function () { enviando = false; enviar.textContent = rotulo; enviar.removeAttribute("aria-disabled"); });
   }
 
   // Contador de caracteres das observações.

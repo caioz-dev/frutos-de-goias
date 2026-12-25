@@ -5,7 +5,7 @@ const r = criarRenderer(cv, { preserveDrawingBuffer: true });
 r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
 const cena = new T.Scene(); cena.environment = ambiente(r);
 const luz = new T.DirectionalLight(0xffffff, 1.9); luz.position.set(-4, 5, 4.5); cena.add(luz);
-luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048); luz.shadow.radius = 5; luz.shadow.bias = -0.0006; luz.shadow.normalBias = 0.03;
+luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048); luz.shadow.radius = 5; luz.shadow.bias = -0.0006; luz.shadow.normalBias = 0.004;
 Object.assign(luz.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5 });
 const cam = new T.PerspectiveCamera(20, 1, 0.1, 100);
 const SS = 2; // fotografa em dobro e reduz: bordas e texto limpos
@@ -36,7 +36,8 @@ window.foto = (tipo, id, v, w, h, prod) => {
   }
   if (tipo === "bola") { o.add(bola(id, v)); o.rotation.x = 0.1; o.position.y = -0.12; cam.position.set(0, 0.5, 6.6); }
   if (tipo === "casca") { o.add(casquinha()); o.position.y = 1.2; cam.position.set(0, 1.1, 8.6); }
-  sombras(o); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
+  if (tipo !== "picole" && tipo !== "mordido") sombras(o);
+  cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
   cena.add(o); r.render(cena, cam); const d = revelar(w, h, q); cena.remove(o); liberar(o);
   return d;
 };

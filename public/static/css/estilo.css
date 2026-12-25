@@ -67,6 +67,8 @@ body {
 }
 
 a { color: var(--verde-profundo); }
+/* Toques seguidos no "+" não dão zoom na página. */
+a, button, input, label { touch-action: manipulation; }
 h1, h2, h3 { font-family: var(--fonte-titulo); font-weight: 400; color: var(--tinta); line-height: 1.05; margin: 0 0 .5em; text-wrap: balance; }
 h1 { font-size: 2.3rem; }
 h2 { font-size: 1.45rem; }

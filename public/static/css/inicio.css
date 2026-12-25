@@ -21,7 +21,7 @@
   z-index: 3; color: transparent; pointer-events: none;
   -webkit-text-stroke: max(2px, .008em) var(--letra); opacity: .55;
 }
-.abertura__nome i { font-style: normal; display: inline-block; will-change: transform; }
+.abertura__nome i { font-style: normal; display: inline-block; }
 .abertura__nome b { font-weight: inherit; display: inline-block; white-space: nowrap; }
 .abertura__tela { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: pan-y; cursor: grab; opacity: 0; }
 .abertura__tela.agarrado { cursor: grabbing; }

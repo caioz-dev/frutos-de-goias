@@ -50,6 +50,12 @@ def imagem_do_sabor(nome: str) -> str:
     return f"img/produtos/{chave}.webp" if chave in PRODUTOS else f"img/sabores/{visual_do_sabor(nome)}.webp"
 
 
+def miniatura_do_sabor(nome: str) -> str:
+    """A mesma imagem em 128 px, para listas: 'img/mini/fotos-pequi.webp'."""
+    _, pasta, arquivo = imagem_do_sabor(nome).split("/")
+    return f"img/mini/{pasta}-{arquivo}"
+
+
 @lru_cache(maxsize=1024)
 def visual_do_sabor(nome: str) -> str:
     """'Ninho com Morango Zero' -> 'ninho-morango' (chave de visuais.json)."""

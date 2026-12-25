@@ -169,8 +169,8 @@ export function materialMassa(id, v, tam, prontas) {
   const m = new T.MeshPhysicalMaterial({
     ...tx,
     bumpScale: casca ? 1.6 : agua ? 4.2 : 3.4,
-    roughness: casca ? 0.62 : 0.92,
-    clearcoat: casca ? 0.45 : agua ? 0.16 : 0,
+    roughness: casca ? 0.62 : agua ? 0.84 : 0.92,
+    clearcoat: casca ? 0.45 : 0, // verniz custa caro na placa de vídeo: só no chocolate
     clearcoatRoughness: 0.34,
     // Luz que atravessa a massa: brilho próprio na cor da textura.
     emissive: 0xffffff, emissiveMap: tx.map, emissiveIntensity: casca ? 0.05 : agua ? 0.2 : 0.17,
@@ -506,7 +506,9 @@ function pele() { // poros e manchas leves, para nada parecer plástico
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.repeat.set(3, 2);
   return (casquinhaFruta = t);
 }
-const std = (cor, o = {}) => new T.MeshPhysicalMaterial({ color: cor, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2, ...o });
+const std = (cor, { clearcoat = 0.5, ...o } = {}) => (clearcoat > 0.2
+  ? new T.MeshPhysicalMaterial({ color: cor, roughness: 0.35, clearcoat, clearcoatRoughness: 0.2, ...o })
+  : new T.MeshStandardMaterial({ color: cor, roughness: 0.35, ...o }));
 const FEITOS = {
   pequi() { // caroços amarelos dentro da casca verde
     const g = new T.Group();

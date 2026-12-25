@@ -477,6 +477,9 @@ npm run js                        # animações
 npm run imagens                   # todas as imagens (ou: npm run imagens -- pequi)
 ```
 
+Depois de mudar qualquer imagem de sabor, rode também `python frontend/miniaturas.py` (precisa do
+`pillow`): são as fotinhos da lista do pedido.
+
 A Vercel não precisa de nada disso: os arquivos prontos já vão no repositório.
 
 ---
