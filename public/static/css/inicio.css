@@ -35,7 +35,7 @@
 .abertura__picole { width: 0; height: 0; }
 .abertura__picole img { position: absolute; height: calc(var(--u) * 5.36); width: auto; max-width: none; left: calc(var(--u) * -1.244); top: calc(var(--u) * -2.68); }
 .abertura__enfeite { width: calc(var(--u) * 2.82); height: calc(var(--u) * 2.82); margin: calc(var(--u) * -1.41) 0 0 calc(var(--u) * -1.41); }
-.abertura__leve > i { width: calc(var(--u) * .17); height: calc(var(--u) * .17); margin: calc(var(--u) * -.085); border-radius: 32% 18% 40% 22%; z-index: 60; }
+.abertura__leve > i { will-change: auto; width: calc(var(--u) * .17); height: calc(var(--u) * .17); margin: calc(var(--u) * -.085); border-radius: 32% 18% 40% 22%; z-index: 60; }
 
 .abertura__texto { position: absolute; z-index: 4; left: max(1.5rem, calc(50vw - 640px)); bottom: clamp(1.5rem, 5vh, 3.5rem); width: min(22rem, 30vw); color: var(--letra-texto, var(--letra)); pointer-events: none; }
 .abertura__texto h1 { font-size: clamp(1.7rem, 2.5vw, 2.5rem); line-height: 1.02; margin: 0 0 .7rem; color: inherit; }

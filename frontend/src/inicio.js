@@ -241,7 +241,7 @@ function iniciarAbertura(sec) {
       const f = 14 / (14 - z), t = `translate3d(${(W / 2 + (x * f) / px).toFixed(1)}px,${(H * (0.5 - desvio()) - (y * f) / px).toFixed(1)}px,0) rotate(${(-rz * GRAU).toFixed(2)}deg) scale(${Math.max(s * f, 0).toFixed(3)})`;
       if (el.t !== t) el.style.transform = el.t = t;
     };
-    const MAX = 26, graos = Array.from({ length: MAX }, () => { const d = document.createElement("i"); d.hidden = true; palco.append(d); return d; });
+    const MAX = 12, graos = Array.from({ length: MAX }, () => { const d = document.createElement("i"); d.hidden = true; palco.append(d); return d; });
     return {
       classe: "temleve", MAX,
       async criar(s) {
@@ -374,7 +374,7 @@ function iniciarAbertura(sec) {
       p.anim = { b, t: 0 }; p.inclina.alvo = 0.34; // mostra o miolo
       p.giro.vel += b.x > 0 ? 3.2 : -3.2; p.sobe.vel -= 5;
       const miolo = p.v.i || p.v.c;
-      for (let i = 0; i < 13; i++) {
+      for (let i = 0; i < (leve ? 6 : 13); i++) {
         const g = graos[proximo], k = proximo; proximo = (proximo + 1) % P.MAX;
         g.vida = 1.5; g.s = 0.4 + Math.random() * 1.1;
         g.p.set(b.x * 0.8 + (Math.random() - 0.5) * 0.7, b.y - b.r * 0.75 + 0.55 + Math.random() * 0.3, 0.45);
