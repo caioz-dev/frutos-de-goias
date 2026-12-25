@@ -74,6 +74,8 @@
 
   {% if grupos|length > 1 %}
   <nav class="linhas" aria-label="Linhas de sabores" data-linhas>
+    {% set ns = namespace(total=0) %}{% for _, sabores in grupos %}{% set ns.total = ns.total + sabores|length %}{% endfor %}
+    <a href="#lista-sabores" data-todas>Todos <span>{{ ns.total }}</span></a>
     {% for categoria, sabores in grupos %}
     <a href="#linha-{{ loop.index }}">{{ categoria }} <span>{{ sabores|length }}</span></a>
     {% endfor %}

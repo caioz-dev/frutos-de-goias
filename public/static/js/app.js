@@ -174,17 +174,19 @@
     };
   }
 
-  // Linhas (Tradicionais, Premium...): mostra uma por vez; a busca olha todas.
+  // "Todos" mostra o catálogo inteiro; as linhas (Tradicionais, Premium...)
+  // filtram. A busca olha sempre todas.
   var linhas = document.querySelector("[data-linhas]"), listaSabores = document.getElementById("lista-sabores");
   if (linhas && listaSabores) {
     var links = Array.prototype.slice.call(linhas.querySelectorAll("a"));
     var escolhida = links[0];
     var abrirLinha = function (link, animar) {
       escolhida = link;
+      var todas = link.hasAttribute("data-todas");
       var alvo = document.querySelector(link.getAttribute("href"));
       links.forEach(function (l) { if (l === link) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current"); });
-      listaSabores.classList.add("filtrando-uma");
-      listaSabores.querySelectorAll("[data-categoria]").forEach(function (c) { c.hidden = c !== alvo; });
+      listaSabores.classList.toggle("filtrando-uma", !todas);
+      listaSabores.querySelectorAll("[data-categoria]").forEach(function (c) { c.hidden = !todas && c !== alvo; });
       if (animar && !calmo.matches) {
         alvo.querySelectorAll(".sabor__forma img").forEach(function (img, i) {
           if (i < 18 && img.animate) img.animate([{ translate: "0 105%" }, { translate: "0 0" }], { duration: 520, delay: i * 28, easing: "cubic-bezier(.2,1.35,.4,1)", fill: "backwards" });
@@ -197,7 +199,10 @@
         var busca = document.querySelector('[data-filtro="#lista-sabores"]');
         if (busca && busca.value) { busca.value = ""; busca.dispatchEvent(new Event("input")); }
         abrirLinha(l, true);
-        l.scrollIntoView({ inline: "center", block: "nearest", behavior: calmo.matches ? "auto" : "smooth" });
+        // Quem filtra no meio da lista volta para o começo do resultado.
+        var inicio = linhas.parentElement.querySelector("#lista-sabores").getBoundingClientRect().top - linhas.offsetHeight;
+        if (inicio < 0) window.scrollBy({ top: inicio, behavior: "auto" });
+        linhas.scrollTo({ left: l.offsetLeft - (linhas.clientWidth - l.offsetWidth) / 2, behavior: calmo.matches ? "auto" : "smooth" });
       });
     });
     listaSabores.addEventListener("filtrou", function (e) {

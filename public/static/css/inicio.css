@@ -91,7 +91,8 @@
 .catalogo__titulo { font-size: clamp(2.6rem, 6vw, 5rem); line-height: .92; margin: 0; }
 .busca { margin: 0; flex: 0 1 26rem; }
 .catalogo__nota { color: var(--texto-suave); font-size: .9rem; margin: 0; }
-.linhas { display: flex; gap: .4rem; overflow-x: auto; margin: 0 -1.5rem 1.8rem; padding: .3rem 1.5rem; scrollbar-width: none; }
+/* Fica no alto enquanto a pessoa percorre a lista, para filtrar a qualquer hora. */
+.linhas { position: sticky; top: 0; z-index: 10; background: var(--fundo); display: flex; gap: .4rem; overflow-x: auto; margin: 0 -1.5rem 1.2rem; padding: .6rem 1.5rem; scrollbar-width: none; }
 .linhas::-webkit-scrollbar { display: none; }
 .linhas a {
   flex: none; display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 1.1rem; border-radius: 23px;

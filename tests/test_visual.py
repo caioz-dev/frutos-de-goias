@@ -67,6 +67,12 @@ def test_busca_vai_direto_aos_resultados(client):
     assert "data-abertura" not in html and "data-cerrado" not in html
 
 
+def test_aba_todos_conta_o_catalogo_inteiro(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'data-todas>Todos <span>3</span>' in html
+    assert html.index("data-todas") < html.index('href="#linha-1"')
+
+
 def test_sem_style_embutido(client):
     """O CSP bloqueia style="..." no HTML: as cores vêm de sabores.css."""
     for url in ("/", "/pedido", "/consultar"):
