@@ -24,7 +24,7 @@
           {% for s in sabores %}
           {% set campo = 'qtd_' ~ s.id %}
           <li class="item-qtd{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}">
-            <span class="item-qtd__foto"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="300" height="560" loading="lazy" decoding="async"></span>
+            <span class="item-qtd__foto"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="560" height="560" loading="lazy" decoding="async"></span>
             {% if s.disponivel %}
               <label for="{{ campo }}">{{ s.nome }}</label>
               <input id="{{ campo }}" name="{{ campo }}" type="number" inputmode="numeric"

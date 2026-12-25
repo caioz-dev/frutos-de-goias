@@ -462,6 +462,9 @@ o banco a um momento recente.
 
 - `app/visuais.json`: cor, recheio e pedaços de cada sabor. `app/visual.py` escolhe a imagem pelo
   nome; um sabor novo usa a do mais parecido.
+- `public/static/img/fotos`: fotos originais da marca (de frutosdegoias.com.br), com o fundo branco
+  recortado. `app/fotos.json` diz quais sabores têm foto; tirar um nome da lista faz o sabor voltar
+  para a embalagem ilustrada.
 - `public/static/js/inicio.js` é **gerado**: edite `frontend/src/` e recompile. As imagens em
   `public/static/img` (menos a logo) e `css/sabores.css` também são geradas. Um sabor novo só ganha
   embalagem com o nome depois de entrar em `app/produtos.json` e rodar `npm run imagens`.

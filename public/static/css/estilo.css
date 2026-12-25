@@ -193,8 +193,8 @@ textarea { resize: vertical; }
 /* ---------- Pedido ---------- */
 .lista-qtd { list-style: none; padding: 0; margin: 0 0 1.6rem; }
 .item-qtd { display: flex; align-items: center; gap: .5rem; min-height: 64px; border-bottom: 1px solid var(--linha); }
-.item-qtd__foto { flex: none; width: 40px; height: 56px; overflow: hidden; }
-.item-qtd__foto img { height: 60px; width: auto; display: block; margin: -2px auto 0; }
+.item-qtd__foto { flex: none; width: 56px; height: 56px; overflow: hidden; }
+.item-qtd__foto img { height: 56px; width: 56px; object-fit: contain; display: block; }
 .item-qtd label, .item-qtd > span:not(.etiqueta, .item-qtd__foto) { flex: 1; font-weight: 600; line-height: 1.2; }
 .item-qtd input { width: 4.6rem; min-height: 44px; padding: .3rem; text-align: center; font-size: 1.05rem; flex: none; -moz-appearance: textfield; appearance: textfield; }
 .item-qtd.sabor--indisponivel { opacity: 1; filter: none; color: var(--texto-suave); }

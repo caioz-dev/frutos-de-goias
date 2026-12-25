@@ -14,7 +14,10 @@ from functools import lru_cache
 from pathlib import Path
 
 VISUAIS = json.loads((Path(__file__).parent / "visuais.json").read_text(encoding="utf-8"))
-# Sabores com embalagem própria (nome impresso): img/produtos/<chave>.webp.
+# Sabores com foto original da marca: img/fotos/<chave>.webp. Tirar um nome desta
+# lista faz o sabor voltar para a embalagem ilustrada.
+FOTOS = frozenset(json.loads((Path(__file__).parent / "fotos.json").read_text(encoding="utf-8")))
+# Sabores com embalagem ilustrada (nome impresso): img/produtos/<chave>.webp.
 PRODUTOS = json.loads((Path(__file__).parent / "produtos.json").read_text(encoding="utf-8"))
 PADRAO = "padrao"
 IGNORAR = {"com", "ao", "de", "do", "da", "e", "em"}
@@ -39,8 +42,11 @@ def _palavras(nome: str) -> list[str]:
 
 
 def imagem_do_sabor(nome: str) -> str:
-    """Caminho da foto em static/. Sabor novo: embalagem sem nome, na cor mais parecida."""
+    """Caminho da imagem em static/: foto original, embalagem ilustrada com o nome
+    ou, para sabor novo, embalagem sem nome na cor mais parecida."""
     chave = "-".join(_palavras(nome))
+    if chave in FOTOS:
+        return f"img/fotos/{chave}.webp"
     return f"img/produtos/{chave}.webp" if chave in PRODUTOS else f"img/sabores/{visual_do_sabor(nome)}.webp"
 
 

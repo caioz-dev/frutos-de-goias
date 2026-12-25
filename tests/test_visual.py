@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.visual import ABERTURA, CERRADO, PADRAO, PRODUTOS, VISUAIS, imagem_do_sabor, visual_do_sabor
+from app.visual import ABERTURA, CERRADO, FOTOS, PADRAO, PRODUTOS, VISUAIS, imagem_do_sabor, visual_do_sabor
 from seed import SABORES
 
 ESTATICOS = Path(__file__).resolve().parent.parent / "public" / "static"
@@ -29,9 +29,10 @@ def test_todo_sabor_do_catalogo_inicial_tem_imagem_propria():
 
 
 def test_embalagem_com_nome_so_para_o_proprio_sabor():
-    assert imagem_do_sabor("Morango Zero") == "img/produtos/morango-zero.webp"
+    assert imagem_do_sabor("Morango Zero") == "img/fotos/morango-zero.webp"
+    assert imagem_do_sabor("Ninho Zero") == "img/produtos/ninho-zero.webp"  # sem foto original
     assert imagem_do_sabor("Manga com Pimenta") == "img/sabores/manga.webp"
-    assert all(imagem_do_sabor(n).startswith("img/produtos/") for nomes in SABORES.values() for n in nomes)
+    assert all(imagem_do_sabor(n).startswith(("img/fotos/", "img/produtos/")) for nomes in SABORES.values() for n in nomes)
 
 
 def test_imagens_existem():
@@ -39,6 +40,8 @@ def test_imagens_existem():
         assert (ESTATICOS / "img" / "sabores" / f"{chave}.webp").is_file(), chave
     for chave in CERRADO:
         assert (ESTATICOS / "img" / "bolas" / f"{chave}.webp").is_file(), chave
+    for chave in FOTOS:
+        assert (ESTATICOS / "img" / "fotos" / f"{chave}.webp").is_file(), chave
     for chave in PRODUTOS:
         assert (ESTATICOS / "img" / "produtos" / f"{chave}.webp").is_file(), chave
     for chave in ABERTURA:

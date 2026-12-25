@@ -104,22 +104,22 @@
 .categoria { margin: 0 0 2.6rem; }
 .categoria h3 { font-size: 1.7rem; margin: 0 0 .9rem; }
 .filtrando-uma .categoria h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.inicio .grade-sabores { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 1.6rem .9rem; }
-.inicio .sabor { --alt: 306px; position: relative; display: block; background: none; border: 0; border-radius: 0; padding: 0; }
-/* Cada sabor sai de uma forma de picolé; a cor sobe quando ele é escolhido. */
+.inicio .grade-sabores { display: grid; grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); gap: 1.6rem .9rem; }
+.inicio .sabor { --alt: 284px; position: relative; display: block; background: none; border: 0; border-radius: 0; padding: 0; }
+/* A cor do sabor sobe por trás da foto quando ele é escolhido. */
 .sabor__forma {
-  position: relative; display: block; height: var(--alt); cursor: pointer; overflow: hidden; border-radius: 90px 90px 14px 14px; background: var(--gelo-2);
+  position: relative; display: block; height: var(--alt); cursor: pointer; overflow: hidden; border-radius: 26px; background: var(--gelo-2);
 }
 .sabor__forma::before {
   content: ""; position: absolute; inset: 0; background: var(--cor); opacity: .55; transform: translateY(101%);
   transition: transform .55s cubic-bezier(.2, .8, .2, 1);
 }
 .sabor__forma img {
-  position: absolute; left: 50%; top: 4px; width: 138px; height: auto; margin-left: -69px;
+  position: absolute; left: 50%; top: 14px; width: 200px; height: 200px; margin-left: -100px; object-fit: contain;
   transition: transform .55s var(--mola); transform: rotate(0deg);
 }
 .sabor[data-id]:hover .sabor__forma::before, .sabor.escolhido .sabor__forma::before { transform: none; }
-.sabor[data-id]:hover .sabor__forma img { transform: translateY(-8px) rotate(7deg) scale(1.05); }
+.sabor[data-id]:hover .sabor__forma img { transform: translateY(-4px) rotate(7deg) scale(1.05); }
 .sabor.escolhido .sabor__forma img { transform: translateY(-3px) rotate(-5deg); }
 .sabor__nome { display: block; font-weight: 700; line-height: 1.2; margin: .6rem .1rem 0; }
 /* O "+" fica no canto da forma e vira "− 3 +" sem empurrar nada. */
@@ -162,7 +162,7 @@
   background: var(--tinta); color: #fff; text-decoration: none; white-space: nowrap; box-shadow: 0 10px 30px rgba(0, 40, 18, .35);
 }
 .caixa__pilha { position: relative; align-self: stretch; width: 74px; }
-.caixa__pilha img { position: absolute; bottom: 12px; width: 36px; height: auto; transition: transform .4s var(--mola); }
+.caixa__pilha img { position: absolute; bottom: 12px; width: 50px; height: 50px; object-fit: contain; transition: transform .4s var(--mola); }
 .caixa__pilha img:nth-child(1) { left: 0; transform: rotate(-16deg); }
 .caixa__pilha img:nth-child(2) { left: 20px; bottom: 18px; }
 .caixa__pilha img:nth-child(3) { left: 40px; transform: rotate(16deg); }
@@ -185,7 +185,8 @@
   .cerrado__conteudo { grid-template-columns: 1fr; padding-top: 8rem; gap: 1.5rem; }
   .casquinha { --s: 190px; }
   .inicio .grade-sabores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem .75rem; }
-  .inicio .sabor { --alt: 300px; }
+  .inicio .sabor { --alt: 224px; }
+  .sabor__forma img { width: 150px; height: 150px; margin-left: -75px; }
   .inicio .sabor .etiqueta { top: 160px; }
   .busca { flex-basis: 100%; }
   .como__picoles { position: relative; right: auto; top: 0; width: 270px; height: 275px; margin: -1.5rem auto 1.2rem; }

@@ -88,7 +88,7 @@
         {% for s in sabores %}
         {% set chave = visual(s.nome) %}
         <li class="sabor{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}" data-visual="{{ chave }}"{% if s.disponivel %} data-id="{{ s.id }}"{% endif %}>
-          <span class="sabor__forma"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="300" height="560" loading="lazy" decoding="async"></span>
+          <span class="sabor__forma"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="560" height="560" loading="lazy" decoding="async"></span>
           <span class="sabor__nome">{{ s.nome }}</span>
           {% if not s.disponivel %}<span class="etiqueta">Indisponível</span>{% endif %}
         </li>
