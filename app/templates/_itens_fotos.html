@@ -1,0 +1,10 @@
+{# Itens do pedido com a foto de cada sabor. Recebe: itens. #}
+<ul class="itens-foto">
+  {% for i in itens %}
+  <li data-visual="{{ visual(i.nome_sabor) }}">
+    <span class="itens-foto__forma"><img src="{{ estatico(imagem(i.nome_sabor)) }}" alt="" width="560" height="560" loading="lazy" decoding="async"></span>
+    <span class="itens-foto__nome">{{ i.nome_sabor }}</span>
+    <strong class="itens-foto__qtd">{{ i.quantidade }}<span class="sr-only"> unidade(s)</span></strong>
+  </li>
+  {% endfor %}
+</ul>

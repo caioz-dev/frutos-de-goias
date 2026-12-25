@@ -141,7 +141,9 @@ def buscar_pedidos(filtros: dict):
         params.append(f"%{termo}%")
     where = ("WHERE " + " AND ".join(condicoes)) if condicoes else ""
     return get_db().execute(
-        f"""SELECT p.*, COALESCE(SUM(i.quantidade), 0) AS total_itens
+        f"""SELECT p.*, COALESCE(SUM(i.quantidade), 0) AS total_itens,
+                   ARRAY_AGG(i.nome_sabor ORDER BY i.quantidade DESC, i.id)
+                       FILTER (WHERE i.id IS NOT NULL) AS nomes
             FROM pedidos p LEFT JOIN itens_pedido i ON i.pedido_id = p.id
             {where}
             GROUP BY p.id

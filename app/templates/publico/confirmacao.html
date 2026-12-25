@@ -1,26 +1,37 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Pedido recebido{% endblock %}
-{% block conteudo %}
-<section class="cartao cartao--sucesso" data-limpar-caixa>
-  <h1>Pedido recebido!</h1>
-  <p class="numero-pedido">Pedido nº <strong>{{ pedido.id }}</strong></p>
-  <p>Anote o número. Para acompanhar, use a página <a href="{{ url_for('publico.consultar') }}">Meu pedido</a> com este número e o telefone informado.</p>
-  <p>Por segurança, este resumo fica disponível por {{ minutos }} minutos.</p>
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa" data-campo="limao-suico" data-limpar-caixa>
+  {{ f.picoles(['morango', 'limao-suico', 'skimo']) }}
+  <div class="faixa__conteudo">
+    <h1>Pedido recebido!</h1>
+    <p class="numero-pedido">Pedido nº <strong>{{ pedido.id }}</strong></p>
+    <p class="faixa__texto">Anote o número. Para acompanhar, use a página <a href="{{ url_for('publico.consultar') }}">Meu pedido</a> com este número e o telefone informado. Por segurança, este resumo fica disponível por {{ minutos }} minutos.</p>
+  </div>
 </section>
-
-<section class="cartao">
+{% endblock %}
+{% block conteudo %}
+<section class="bloco">
   <h2>Resumo</h2>
   <dl class="dados">
-    <dt>Responsável</dt><dd>{{ pedido.nome_responsavel }}</dd>
-    <dt>Instituição</dt><dd>{{ pedido.instituicao }}</dd>
-    <dt>Telefone</dt><dd>{{ pedido.telefone|telefone_br }}</dd>
-    <dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd>
-    {% if pedido.data_desejada %}<dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br }}</dd>{% endif %}
-    <dt>Status</dt><dd><span class="status status--{{ pedido.status|classe_status }}">{{ pedido.status }}</span></dd>
+    <div><dt>Responsável</dt><dd>{{ pedido.nome_responsavel }}</dd></div>
+    <div><dt>Instituição</dt><dd>{{ pedido.instituicao }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ pedido.telefone|telefone_br }}</dd></div>
+    <div><dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd></div>
+    {% if pedido.data_desejada %}<div><dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br }}</dd></div>{% endif %}
+    <div><dt>Status</dt><dd><span class="status status--{{ pedido.status|classe_status }}">{{ pedido.status }}</span></dd></div>
   </dl>
-  {% include "_tabela_itens.html" %}
-  {% if pedido.observacoes %}<p><strong>Observações:</strong> {{ pedido.observacoes }}</p>{% endif %}
+  {% if pedido.observacoes %}<p class="observacao"><strong>Observações:</strong> {{ pedido.observacoes }}</p>{% endif %}
 </section>
-
+<section class="bloco">
+  <div class="bloco__topo"><h2>{{ itens|length }} {{ 'sabor' if itens|length == 1 else 'sabores' }}</h2><p>Total de itens <strong>{{ total }}</strong></p></div>
+  {% include "_itens_fotos.html" %}
+</section>
 <p><a class="botao botao--secundario" href="{{ url_for('publico.catalogo') }}">Voltar aos sabores</a></p>
 {% endblock %}

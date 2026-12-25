@@ -24,8 +24,8 @@
       </a>
       <nav class="menu" aria-label="Menu principal">
         {% if session.get('usuario_id') and request.path.startswith('/admin') %}
-          <a href="{{ url_for('admin.pedidos') }}" {% if request.endpoint == 'admin.pedidos' %}aria-current="page"{% endif %}>Pedidos</a>
-          <a href="{{ url_for('admin.sabores') }}" {% if request.endpoint == 'admin.sabores' %}aria-current="page"{% endif %}>Sabores</a>
+          <a href="{{ url_for('admin.pedidos') }}" {% if request.endpoint in ('admin.pedidos', 'admin.pedido_detalhe') %}aria-current="page"{% endif %}>Pedidos</a>
+          <a href="{{ url_for('admin.sabores') }}" {% if request.endpoint in ('admin.sabores', 'admin.novo_sabor', 'admin.editar_sabor') %}aria-current="page"{% endif %}>Sabores</a>
           <form method="post" action="{{ url_for('admin.logout') }}" class="menu__sair">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit">Sair</button>
@@ -39,14 +39,16 @@
     </div>
   </header>
 
+  <main id="conteudo">
   {% block vitrine %}{% endblock %}
-  <main class="conteudo" id="conteudo">
+  <div class="conteudo">
     {% with mensagens = get_flashed_messages(with_categories=true) %}
       {% for categoria, msg in mensagens %}
         <p class="alerta alerta--{{ categoria }}" role="status">{{ msg }}</p>
       {% endfor %}
     {% endwith %}
     {% block conteudo %}{% endblock %}
+  </div>
   </main>
 
   <footer class="rodape">

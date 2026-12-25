@@ -1,0 +1,14 @@
+<form method="post" action="{{ url_for('publico.consultar') }}" class="painel form-estreito">
+  {% if erro %}<p class="alerta alerta--erro" role="alert">{{ erro }}</p>{% endif %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="campo">
+    <label for="numero">Número do pedido</label>
+    <input id="numero" name="numero" inputmode="numeric" required maxlength="10" value="{{ numero if not pedido }}" autocomplete="off">
+  </div>
+  <div class="campo">
+    <label for="telefone">Telefone/WhatsApp</label>
+    <input id="telefone" name="telefone" type="tel" inputmode="tel" required maxlength="{{ TELEFONE_MAX }}" pattern="{{ TELEFONE_PATTERN }}"
+           title="DDD + número, ex.: (62) 99999-8888" data-telefone placeholder="(62) 99999-8888">
+  </div>
+  <button type="submit" class="botao botao--grande">Consultar</button>
+</form>

@@ -1,42 +1,58 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Consultar meu pedido{% endblock %}
-{% block conteudo %}
-<h1>Consultar meu pedido</h1>
-<p class="ajuda">Informe o número do pedido e o telefone usado ao fazer o pedido.</p>
-
-<form method="post" action="{{ url_for('publico.consultar') }}" class="cartao form-estreito">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="campo">
-    <label for="numero">Número do pedido</label>
-    <input id="numero" name="numero" inputmode="numeric" required maxlength="10" value="{{ numero }}" autocomplete="off">
-  </div>
-  <div class="campo">
-    <label for="telefone">Telefone/WhatsApp</label>
-    <input id="telefone" name="telefone" type="tel" inputmode="tel" required maxlength="{{ TELEFONE_MAX }}" pattern="{{ TELEFONE_PATTERN }}"
-           title="DDD + número, ex.: (62) 99999-8888" data-telefone placeholder="(62) 99999-8888">
-  </div>
-  <button type="submit" class="botao botao--grande">Consultar</button>
-</form>
-
-{% if erro %}<p class="alerta alerta--erro" role="alert">{{ erro }}</p>{% endif %}
-
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
 {% if pedido %}
-<section class="cartao">
-  <h2>Pedido nº {{ pedido.id }}</h2>
-  <p class="status-grande status--{{ pedido.status|classe_status }}">{{ pedido.status }}</p>
-  <ol class="linha-status" aria-label="Andamento do pedido">
-    {% set etapas = ['Novo', 'Em separação', 'Pronto', 'Entregue'] %}
-    {% set atual = etapas.index(pedido.status) if pedido.status in etapas else -1 %}
-    {% for e in etapas %}
-      <li class="{% if loop.index0 <= atual %}feito{% endif %}">{{ e }}</li>
-    {% endfor %}
-  </ol>
+<section class="faixa faixa--pedido" data-status="{{ pedido.status|classe_status }}">
+  <div class="faixa__conteudo">
+    <h1>Pedido nº {{ pedido.id }}</h1>
+    <p class="faixa__status">{{ pedido.status }}</p>
+  </div>
+</section>
+{% else %}
+<section class="faixa faixa--form" data-campo="morango">
+  {{ f.picoles(['morango']) }}
+  <div class="faixa__conteudo">
+    <h1>Meu pedido</h1>
+    <p class="faixa__texto">Informe o número do pedido e o telefone usado ao fazer o pedido.</p>
+    {% include "publico/_form_consulta.html" %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block conteudo %}
+{% if pedido %}
+{% set etapas = ['Novo', 'Em separação', 'Pronto', 'Entregue'] %}
+{% if pedido.status in etapas %}
+{% set atual = etapas.index(pedido.status) %}
+<ol class="linha-status" aria-label="Andamento do pedido">
+  {% for e in etapas %}
+  <li class="{% if loop.index0 <= atual %}feito{% endif %}{% if loop.index0 == atual %} agora{% endif %}"{% if loop.index0 == atual %} aria-current="step"{% endif %}>
+    <img src="{{ estatico('img/abertura/' ~ ['limao-suico', 'skimo', 'morango', 'pequi'][loop.index0] ~ '.webp') }}" alt="" width="390" height="840">
+    <span>{{ e }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+<section class="bloco">
   <dl class="dados">
-    <dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd>
-    {% if pedido.data_desejada %}<dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br }}</dd>{% endif %}
-    <dt>Última atualização</dt><dd>{{ pedido.atualizado_em|data_br }}</dd>
+    <div><dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd></div>
+    {% if pedido.data_desejada %}<div><dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br }}</dd></div>{% endif %}
+    <div><dt>Última atualização</dt><dd>{{ pedido.atualizado_em|data_br }}</dd></div>
   </dl>
-  {% include "_tabela_itens.html" %}
+</section>
+<section class="bloco">
+  <div class="bloco__topo"><h2>{{ itens|length }} {{ 'sabor' if itens|length == 1 else 'sabores' }}</h2><p>Total de itens <strong>{{ total }}</strong></p></div>
+  {% include "_itens_fotos.html" %}
+</section>
+<section class="bloco outro-pedido">
+  <h2>Consultar outro pedido</h2>
+  {% include "publico/_form_consulta.html" %}
 </section>
 {% endif %}
 {% endblock %}

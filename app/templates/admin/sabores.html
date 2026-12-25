@@ -1,50 +1,75 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Gerenciar sabores{% endblock %}
+{% block classe_body %}inicio com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/inicio.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa" data-campo="pequi">
+  {{ f.picoles(['kids-mar-azul', 'pequi', 'acai']) }}
+  <div class="faixa__conteudo">
+    <h1>Gerenciar sabores</h1>
+    <form method="post" action="{{ url_for('admin.novo_sabor') }}" class="painel form-linha">
+      <h2>Adicionar sabor</h2>
+      {% include "_erros_form.html" %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="campo">
+        <label for="nome">Nome</label>
+        <input id="nome" name="nome" required maxlength="60" value="{{ form.get('nome', '') }}">
+      </div>
+      <div class="campo">
+        <label for="categoria">Categoria</label>
+        <input id="categoria" name="categoria" required maxlength="40" list="categorias" value="{{ form.get('categoria', '') }}">
+      </div>
+      {% include "admin/_categorias.html" %}
+      <button type="submit" class="botao">Adicionar</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
 {% block conteudo %}
-<h1>Gerenciar sabores</h1>
-
-<form method="post" action="{{ url_for('admin.novo_sabor') }}" class="cartao form-linha">
-  <h2>Adicionar sabor</h2>
-  {% include "_erros_form.html" %}
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <div class="campo">
-    <label for="nome">Nome</label>
-    <input id="nome" name="nome" required maxlength="60" value="{{ form.get('nome', '') }}">
+<section class="catalogo">
+  <div class="catalogo__topo">
+    <h2 class="catalogo__titulo">Todos os sabores</h2>
+    <div class="busca">
+      <label for="filtro-admin" class="sr-only">Buscar sabor</label>
+      <input id="filtro-admin" type="search" placeholder="Buscar sabor, ex.: pequi" autocomplete="off" data-filtro="#lista-sabores">
+    </div>
   </div>
-  <div class="campo">
-    <label for="categoria">Categoria</label>
-    <input id="categoria" name="categoria" required maxlength="40" list="categorias" value="{{ form.get('categoria', '') }}">
+  <nav class="linhas" aria-label="Linhas de sabores" data-linhas>
+    {% set ns = namespace(total=0) %}{% for _, sabores in grupos %}{% set ns.total = ns.total + sabores|length %}{% endfor %}
+    <a href="#lista-sabores" data-todas>Todos <span>{{ ns.total }}</span></a>
+    {% for categoria, sabores in grupos %}
+    <a href="#linha-{{ loop.index }}">{{ categoria }} <span>{{ sabores|length }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <div id="lista-sabores">
+    {% for categoria, sabores in grupos %}
+    <section class="categoria" id="linha-{{ loop.index }}" data-categoria="{{ categoria }}">
+      <h3>{{ categoria }}</h3>
+      <ul class="grade-sabores">
+        {% for s in sabores %}
+        <li id="sabor-{{ s.id }}" class="sabor sabor--dono{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}" data-visual="{{ visual(s.nome) }}">
+          <span class="sabor__forma"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="560" height="560" loading="lazy" decoding="async"></span>
+          <span class="sabor__nome">{{ s.nome }}</span>
+          <span class="sabor__acoes">
+            <form method="post" action="{{ url_for('admin.alternar_disponibilidade', sabor_id=s.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="botao botao--pequeno {% if s.disponivel %}botao--ok{% else %}botao--desligado{% endif %}"
+                      aria-label="{{ s.nome }}: {{ 'disponível' if s.disponivel else 'indisponível' }}. Clique para alternar.">{{ 'Disponível' if s.disponivel else 'Indisponível' }}</button>
+            </form>
+            <a class="botao botao--pequeno botao--secundario" href="{{ url_for('admin.editar_sabor', sabor_id=s.id) }}" aria-label="Editar {{ s.nome }}">Editar</a>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    <p class="vazio" data-sem-resultado hidden>Nenhum sabor encontrado.</p>
   </div>
-  {% include "admin/_categorias.html" %}
-  <button type="submit" class="botao">Adicionar</button>
-</form>
-
-<label for="filtro-admin" class="sr-only">Filtrar sabores</label>
-<input id="filtro-admin" type="search" class="filtro" placeholder="Filtrar sabores…" autocomplete="off" data-filtro="#sabores-admin">
-
-<div id="sabores-admin">
-  {% for categoria, sabores in grupos %}
-  <section class="categoria" data-categoria="{{ categoria }}">
-    <h2>{{ categoria }}</h2>
-    <ul class="lista-admin">
-      {% for s in sabores %}
-      <li id="sabor-{{ s.id }}" class="item-admin{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}">
-        <span class="item-admin__nome">{{ s.nome }}</span>
-        <span class="item-admin__acoes">
-          <form method="post" action="{{ url_for('admin.alternar_disponibilidade', sabor_id=s.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="botao botao--pequeno {% if s.disponivel %}botao--ok{% else %}botao--desligado{% endif %}"
-                    aria-label="{{ s.nome }}: {{ 'disponível' if s.disponivel else 'indisponível' }}. Clique para alternar.">
-              {{ 'Disponível' if s.disponivel else 'Indisponível' }}
-            </button>
-          </form>
-          <a class="botao botao--pequeno botao--secundario" href="{{ url_for('admin.editar_sabor', sabor_id=s.id) }}">Editar</a>
-        </span>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endfor %}
-  <p class="vazio" data-sem-resultado hidden>Nenhum sabor encontrado.</p>
-</div>
+</section>
 {% endblock %}

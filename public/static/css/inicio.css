@@ -99,17 +99,6 @@
 .catalogo__titulo { font-size: clamp(2.6rem, 6vw, 5rem); line-height: .92; margin: 0; }
 .busca { margin: 0; flex: 0 1 26rem; }
 .catalogo__nota { color: var(--texto-suave); font-size: .9rem; margin: 0; }
-/* Fica no alto enquanto a pessoa percorre a lista, para filtrar a qualquer hora. */
-.linhas { position: sticky; top: 0; z-index: 10; background: var(--fundo); display: flex; gap: .4rem; overflow-x: auto; margin: 0 -1.5rem 1.2rem; padding: .6rem 1.5rem; scrollbar-width: none; }
-.linhas::-webkit-scrollbar { display: none; }
-.linhas a {
-  flex: none; display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 1.1rem; border-radius: 23px;
-  color: var(--tinta); background: var(--gelo-2); text-decoration: none; font-weight: 700; transition: background .15s;
-}
-.linhas a span { font-weight: 500; font-size: .9rem; opacity: .75; }
-.linhas a:hover { background: #CFE5DC; }
-.linhas a[aria-current] { background: var(--tinta); color: #fff; }
-
 .categoria { margin: 0 0 2.6rem; }
 .categoria h3 { font-size: 1.7rem; margin: 0 0 .9rem; }
 .filtrando-uma .categoria h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

@@ -1,43 +1,45 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Pedido nº {{ pedido.id }}{% endblock %}
-{% block conteudo %}
-<p><a href="{{ url_for('admin.pedidos') }}">← Voltar aos pedidos</a></p>
-
-<div class="cabecalho-pagina">
-  <h1>Pedido nº {{ pedido.id }}</h1>
-  <a class="botao" href="{{ url_for('admin.imprimir_pedido', pedido_id=pedido.id) }}" target="_blank" rel="noopener">Imprimir pedido</a>
-</div>
-
-<section class="cartao">
-  <p class="status-grande status--{{ pedido.status|classe_status }}">{{ pedido.status }}</p>
-  {% if acoes %}
-  <div class="acoes-status">
-    {% for a in acoes %}
-    <form method="post" action="{{ url_for('admin.mudar_status', pedido_id=pedido.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="status" value="{{ a.status }}">
-      <button type="submit" class="botao {{ a.estilo }}">{{ a.rotulo }}</button>
-    </form>
-    {% endfor %}
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa faixa--pedido" data-status="{{ pedido.status|classe_status }}">
+  <div class="faixa__conteudo">
+    <p class="faixa__voltar"><a href="{{ url_for('admin.pedidos') }}">Voltar aos pedidos</a></p>
+    <h1>Pedido nº {{ pedido.id }}</h1>
+    <p class="faixa__status">{{ pedido.status }}</p>
+    <div class="acoes-status">
+      {% for a in acoes %}
+      <form method="post" action="{{ url_for('admin.mudar_status', pedido_id=pedido.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" value="{{ a.status }}">
+        <button type="submit" class="botao {{ a.estilo }}">{{ a.rotulo }}</button>
+      </form>
+      {% endfor %}
+      <a class="botao botao--secundario" href="{{ url_for('admin.imprimir_pedido', pedido_id=pedido.id) }}" target="_blank" rel="noopener">Imprimir pedido</a>
+    </div>
   </div>
-  {% endif %}
 </section>
-
-<section class="cartao">
+{% endblock %}
+{% block conteudo %}
+<section class="bloco">
   <h2>Cliente</h2>
   <dl class="dados">
-    <dt>Responsável</dt><dd>{{ pedido.nome_responsavel }}</dd>
-    <dt>Instituição</dt><dd>{{ pedido.instituicao }}</dd>
-    <dt>Telefone</dt><dd>{{ pedido.telefone|telefone_br }}</dd>
-    <dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd>
-    <dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br or '—' }}</dd>
-    <dt>Atualizado em</dt><dd>{{ pedido.atualizado_em|data_br }}</dd>
+    <div><dt>Responsável</dt><dd>{{ pedido.nome_responsavel }}</dd></div>
+    <div><dt>Instituição</dt><dd>{{ pedido.instituicao }}</dd></div>
+    <div><dt>Telefone</dt><dd>{{ pedido.telefone|telefone_br }}</dd></div>
+    <div><dt>Feito em</dt><dd>{{ pedido.criado_em|data_br }}</dd></div>
+    <div><dt>Data desejada</dt><dd>{{ pedido.data_desejada|data_br or '—' }}</dd></div>
+    <div><dt>Atualizado em</dt><dd>{{ pedido.atualizado_em|data_br }}</dd></div>
   </dl>
+  <p class="observacao"><strong>Observações:</strong> {{ pedido.observacoes or '—' }}</p>
 </section>
-
-<section class="cartao">
-  <h2>Itens</h2>
-  {% include "_tabela_itens.html" %}
-  <p><strong>Observações:</strong> {{ pedido.observacoes or '—' }}</p>
+<section class="bloco">
+  <div class="bloco__topo"><h2>{{ itens|length }} {{ 'sabor' if itens|length == 1 else 'sabores' }}</h2><p>Total de itens <strong>{{ total }}</strong></p></div>
+  {% include "_itens_fotos.html" %}
 </section>
 {% endblock %}

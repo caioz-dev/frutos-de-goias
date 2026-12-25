@@ -1,34 +1,32 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Pedidos{% endblock %}
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa" data-campo="limao-suico">
+  {{ f.picoles(['morango', 'limao-suico', 'skimo']) }}
+  <div class="faixa__conteudo">
+    <h1>Pedidos</h1>
+    <a class="botao botao--grande" href="{{ url_for('admin.imprimir_filtrados', **filtros_ativos) }}" target="_blank" rel="noopener"
+       data-atualizavel="imprimir">Imprimir {{ pedidos|length }} pedido(s) da lista</a>
+  </div>
+</section>
+{% endblock %}
 {% block conteudo %}
-<div class="cabecalho-pagina">
-  <h1>Pedidos</h1>
-  <a class="botao" href="{{ url_for('admin.imprimir_filtrados', **filtros_ativos) }}" target="_blank" rel="noopener"
-     data-atualizavel="imprimir">
-    Imprimir {{ pedidos|length }} pedido(s) da lista
-  </a>
-</div>
-
-<nav class="atalhos" aria-label="Atalhos de status" data-atualizavel="atalhos">
-  <a href="{{ url_for('admin.pedidos') }}" class="{% if not filtros.status %}ativo{% endif %}">Todos</a>
+<nav class="linhas" aria-label="Pedidos por status" data-atualizavel="atalhos">
+  <a href="{{ url_for('admin.pedidos') }}" {% if not filtros.status %}aria-current="page"{% endif %}>Todos <span>{{ contagem.values()|sum }}</span></a>
   {% for st in status_lista %}
-  <a href="{{ url_for('admin.pedidos', status=st) }}" class="{% if filtros.status == st %}ativo{% endif %}">
-    {{ st }} <span>{{ contagem.get(st, 0) }}</span>
-  </a>
+  <a href="{{ url_for('admin.pedidos', status=st) }}" {% if filtros.status == st and not filtros.data_pedido %}aria-current="page"{% endif %}><i class="bolinha status--{{ st|classe_status }}"></i>{{ st }} <span>{{ contagem.get(st, 0) }}</span></a>
   {% endfor %}
-  <a href="{{ url_for('admin.pedidos', status='Novo', data_pedido=hoje) }}">Novos de hoje</a>
+  <a href="{{ url_for('admin.pedidos', status='Novo', data_pedido=hoje) }}" {% if filtros.status == 'Novo' and filtros.data_pedido == hoje %}aria-current="page"{% endif %}>Novos de hoje</a>
 </nav>
 
-<form method="get" action="{{ url_for('admin.pedidos') }}" class="cartao filtros">
-  <div class="campo">
-    <label for="f-status">Status</label>
-    <select id="f-status" name="status">
-      <option value="">Todos</option>
-      {% for st in status_lista %}
-      <option value="{{ st }}" {% if filtros.status == st %}selected{% endif %}>{{ st }}</option>
-      {% endfor %}
-    </select>
-  </div>
+<form method="get" action="{{ url_for('admin.pedidos') }}" class="filtros">
+  {% if filtros.status %}<input type="hidden" name="status" value="{{ filtros.status }}">{% endif %}
   <div class="campo">
     <label for="f-data-pedido">Data do pedido</label>
     <input id="f-data-pedido" type="date" name="data_pedido" value="{{ filtros.data_pedido }}">
@@ -43,7 +41,7 @@
   </div>
   <div class="filtros__acoes">
     <button type="submit" class="botao">Filtrar</button>
-    <a href="{{ url_for('admin.pedidos') }}" class="botao botao--secundario">Limpar</a>
+    {% if filtros_ativos %}<a href="{{ url_for('admin.pedidos') }}" class="botao botao--secundario">Limpar</a>{% endif %}
   </div>
 </form>
 
@@ -55,16 +53,22 @@
 {% if pedidos %}
 <ul class="lista-pedidos">
   {% for p in pedidos %}
-  <li class="cartao pedido-resumo" data-pedido-id="{{ p.id }}">
+  <li class="pedido-resumo" data-pedido-id="{{ p.id }}" data-status="{{ p.status|classe_status }}">
     <a href="{{ url_for('admin.pedido_detalhe', pedido_id=p.id) }}" class="pedido-resumo__link">
       <span class="pedido-resumo__numero">nº {{ p.id }}</span>
       <span class="status status--{{ p.status|classe_status }}">{{ p.status }}</span>
       <strong class="pedido-resumo__inst">{{ p.instituicao }}</strong>
-      <span>{{ p.nome_responsavel }} · {{ p.telefone|telefone_br }}</span>
+      <span class="pedido-resumo__contato">{{ p.nome_responsavel }}<br>{{ p.telefone|telefone_br }}</span>
+      {% if p.nomes %}
+      <span class="pedido-resumo__fotos" aria-hidden="true">
+        {% for n in p.nomes[:5] %}<img src="{{ estatico(miniatura(n)) }}" alt="" width="128" height="128" loading="lazy" decoding="async">{% endfor %}
+        {% if p.nomes|length > 5 %}<b>+{{ p.nomes|length - 5 }}</b>{% endif %}
+      </span>
+      {% endif %}
+      <span class="pedido-resumo__total"><strong>{{ p.total_itens }}</strong> itens</span>
       <span class="pedido-resumo__meta">
         Feito em {{ p.criado_em|data_br }}
-        {% if p.data_desejada %} · Retirada {{ p.data_desejada|data_br }}{% endif %}
-        · {{ p.total_itens }} itens
+        {% if p.data_desejada %}<br><strong>Retirada {{ p.data_desejada|data_br }}</strong>{% endif %}
       </span>
     </a>
   </li>

@@ -1,9 +1,18 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}{{ titulo }}{% endblock %}
-{% block conteudo %}
-<section class="cartao cartao--centro">
-  <h1>{{ titulo }}</h1>
-  <p>{{ mensagem }}</p>
-  <p><a class="botao" href="{{ url_for('publico.catalogo') }}">Voltar ao início</a></p>
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa" data-campo="morango">
+  {{ f.picoles(['pequi', 'morango', 'skimo']) }}
+  <div class="faixa__conteudo">
+    <h1>{{ titulo }}</h1>
+    <p class="faixa__texto">{{ mensagem }}</p>
+    <a class="botao botao--grande" href="{{ url_for('publico.catalogo') }}">Voltar ao início</a>
+  </div>
 </section>
 {% endblock %}

@@ -1,0 +1,6 @@
+{# Picolés que saem da faixa colorida no alto das páginas internas. #}
+{% macro picoles(chaves) %}
+<div class="faixa__picoles faixa__picoles--{{ chaves|length }}" aria-hidden="true">
+  {% for c in chaves %}<img src="{{ estatico('img/abertura/' ~ c ~ '.webp') }}" alt="" width="390" height="840">{% endfor %}
+</div>
+{% endmacro %}

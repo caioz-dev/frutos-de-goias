@@ -1,18 +1,32 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Entrar{% endblock %}
-{% block conteudo %}
-<form method="post" action="{{ url_for('admin.login') }}" class="cartao form-estreito">
-  <h1>Área do dono</h1>
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if proximo %}<input type="hidden" name="next" value="{{ proximo }}">{% endif %}
-  <div class="campo">
-    <label for="usuario">Usuário</label>
-    <input id="usuario" name="usuario" required maxlength="40" autocomplete="username" autocapitalize="none">
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa faixa--form" data-campo="acai">
+  {{ f.picoles(['acai']) }}
+  <div class="faixa__conteudo">
+    <h1>Área do dono</h1>
+    <form method="post" action="{{ url_for('admin.login') }}" class="painel form-estreito">
+      {% with mensagens = get_flashed_messages(with_categories=true) %}
+        {% for categoria, msg in mensagens %}<p class="alerta alerta--{{ categoria }}" role="status">{{ msg }}</p>{% endfor %}
+      {% endwith %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if proximo %}<input type="hidden" name="next" value="{{ proximo }}">{% endif %}
+      <div class="campo">
+        <label for="usuario">Usuário</label>
+        <input id="usuario" name="usuario" required maxlength="40" autocomplete="username" autocapitalize="none">
+      </div>
+      <div class="campo">
+        <label for="senha">Senha</label>
+        <input id="senha" name="senha" type="password" required maxlength="200" autocomplete="current-password">
+      </div>
+      <button type="submit" class="botao botao--grande">Entrar</button>
+    </form>
   </div>
-  <div class="campo">
-    <label for="senha">Senha</label>
-    <input id="senha" name="senha" type="password" required maxlength="200" autocomplete="current-password">
-  </div>
-  <button type="submit" class="botao botao--grande">Entrar</button>
-</form>
+</section>
 {% endblock %}

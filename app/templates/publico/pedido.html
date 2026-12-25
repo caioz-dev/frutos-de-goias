@@ -1,8 +1,21 @@
 {% extends "base.html" %}
+{% import "_faixa.html" as f with context %}
 {% block titulo %}Fazer pedido{% endblock %}
+{% block classe_body %}com-faixa{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/interno.css') }}">
+{% endblock %}
+{% block vitrine %}
+<section class="faixa" data-campo="kids-mar-azul">
+  {{ f.picoles(['kids-mar-azul', 'morango', 'pequi']) }}
+  <div class="faixa__conteudo">
+    <h1>Fazer pedido</h1>
+    <p class="faixa__texto">Informe a quantidade (em unidades, de 1 a 9999) dos sabores que deseja. Deixe em branco os que não quiser. Não há pagamento pelo site.</p>
+  </div>
+</section>
+{% endblock %}
 {% block conteudo %}
-<h1>Fazer pedido</h1>
-<p class="ajuda">Informe a quantidade (em unidades, de 1 a 9999) dos sabores que deseja. Deixe em branco os que não quiser. Não há pagamento pelo site.</p>
 
 {% include "_erros_form.html" %}
 
