@@ -3,7 +3,7 @@
 Uso:  python seed.py
 
 Usa o banco da variável DATABASE_URL (do .env ou do terminal). Para popular
-o banco de produção no Neon a partir do PC, veja "Deploy na Vercel" no README.
+o banco de produção no Neon a partir do PC, veja docs/deploy.md.
 
 Pode ser executado mais de uma vez: sabores que já existem (mesmo nome, sem
 diferenciar maiúsculas) são ignorados pelo índice único do banco

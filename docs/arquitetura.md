@@ -124,11 +124,13 @@ PythonAnywhere, e toda a configuração vem de variáveis de ambiente.
 | `app/seguranca.py` | Cabeçalhos HTTP de segurança (HSTS em produção), decorador `login_obrigatorio`, limitador de tentativas no banco, validação das entradas |
 | `app/rotas_publicas.py` | Rotas abertas ao público |
 | `app/rotas_admin.py` | Rotas da área do dono (exigem login) |
+| `app/visual.py` + `visuais.json`, `produtos.json`, `fotos.json` | Imagem e cores de cada sabor a partir do nome (seção 5) |
 | `app/db.py` + `schema.sql` | Conexão PostgreSQL por requisição e criação das tabelas |
 | `app/horario.py` | Data/hora no fuso de Brasília (o servidor na nuvem roda em UTC) |
 | `seed.py` | Carga inicial dos sabores (`ON CONFLICT DO NOTHING`: não duplica) |
 | `backup.py` | Exporta sabores, pedidos e itens em CSV e restaura num banco vazio |
-| `public/static/` | CSS, JS e logo (CDN da Vercel em produção; Flask no PC) |
+| `public/static/` | CSS, JS, fontes e imagens (CDN da Vercel em produção; Flask no PC) |
+| `frontend/` | Fonte das animações e gerador das imagens. Não vai para o servidor |
 
 ### Modelo de dados
 
@@ -482,7 +484,8 @@ Há um teste que envia esse ataque e confere que a tabela continua intacta.
   `&lt;script&gt;` e aparece como texto. Há um teste que verifica isso.
 - O cabeçalho **Content-Security-Policy** (`default-src 'self'; script-src 'self'; ...`) só
   permite carregar scripts, estilos e imagens do próprio servidor e **proíbe scripts embutidos**
-  no HTML. Por isso o pouco JavaScript do projeto fica em `static/js/app.js`.
+  no HTML. Por isso o JavaScript fica em arquivos (`static/js/app.js` e, só na página inicial,
+  `static/js/inicio.js`), e as cores de cada sabor vêm de `static/css/sabores.css`, não de `style=""`.
 
 ### 4.10 Cabeçalhos de segurança
 
@@ -546,3 +549,34 @@ página, sem limpar cache.
   função da Vercel (ou gunicorn, em outra hospedagem).
 - Não há registro (log) de auditoria de quem mudou cada status. Como só os donos acessam, isso
   foi considerado complexidade desnecessária para esta versão.
+
+---
+
+## 5. Interface e animações
+
+As páginas saem prontas do servidor. O JavaScript só melhora a experiência: sem ele, o catálogo, a
+busca, o pedido e a consulta continuam funcionando.
+
+| Arquivo | Onde roda | O que faz |
+|---|---|---|
+| `static/js/app.js` | todas as páginas | filtros, busca instantânea, caixa do pedido, botões de quantidade, lista do dono |
+| `static/js/inicio.js` | só na página inicial | picolés 3D, calda e casquinha (compilado de `frontend/src/`) |
+
+**Caixa do pedido.** Os sabores escolhidos no catálogo ficam no `localStorage` do navegador (só id e
+quantidade, sem dados pessoais) e preenchem o formulário. O servidor valida tudo de novo ao receber.
+A caixa é esvaziada na confirmação, e o botão *Enviar* não aceita dois cliques.
+
+**Imagem de cada sabor** (`app/visual.py`), nesta ordem:
+
+1. foto original da marca, se o sabor está em `fotos.json`;
+2. embalagem ilustrada com o nome, se está em `produtos.json`;
+3. para sabor novo, embalagem sem nome na cor do sabor mais parecido.
+
+**Desempenho da abertura.** A mesma cena tem dois "pintores", escolhidos pelo aparelho:
+
+- **3D** (Three.js): mede o tempo de cada quadro e baixa a resolução até ficar fluido;
+- **leve** (imagens movidas por CSS): entra quando não há aceleração de vídeo ou quando o 3D não dá
+  conta nem na menor resolução.
+
+`/?3d=1` e `/?leve=1` forçam um dos dois, para testar. O laço de animação para quando nada animado
+está na tela, e quem pede menos movimento no sistema recebe a página sem balanço nem transições.

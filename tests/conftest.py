@@ -41,7 +41,7 @@ def url_banco_teste() -> str:
         pytest.exit(
             "Defina TEST_DATABASE_URL no .env apontando para um banco de teste, ex.:\n"
             "  TEST_DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/frutos_teste\n"
-            "Veja a seção 'Rodando os testes' do README.",
+            "Veja a seção 'Rodando os testes' de docs/instalacao.md.",
             returncode=2,
         )
     nome = conninfo_to_dict(url).get("dbname", "")

@@ -94,7 +94,7 @@ def create_app(config_extra: dict | None = None) -> Flask:
     if not app.config["DATABASE_URL"]:
         raise RuntimeError(
             "DATABASE_URL não configurada. Informe o endereço do PostgreSQL no .env "
-            "(ou nas variáveis de ambiente da hospedagem). Veja o README."
+            "(ou nas variáveis de ambiente da hospedagem). Veja docs/instalacao.md."
         )
     if app.config["PRODUCAO"]:
         # Em produção o modo debug fica SEMPRE desligado: ele permite executar
