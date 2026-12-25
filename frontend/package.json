@@ -1,0 +1,16 @@
+{
+  "name": "frutos-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "js": "esbuild src/inicio.js --bundle --minify --format=iife --target=es2020 --outfile=../public/static/js/inicio.js",
+    "imagens": "node imagens.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource/bagel-fat-one": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "three": "^0.180.0"
+  }
+}

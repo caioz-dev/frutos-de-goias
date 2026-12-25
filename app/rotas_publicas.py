@@ -17,6 +17,7 @@ from flask import Blueprint, flash, redirect, render_template, request, session,
 
 from .db import agora, get_db
 from .seguranca import limitador_consulta, limitador_pedido, normalizar_telefone, so_digitos, texto, validar_pedido
+from .visual import sabores_da_abertura, sabores_do_cerrado
 
 bp = Blueprint("publico", __name__)
 
@@ -67,11 +68,16 @@ def buscar_itens(pedido_id: int):
 @bp.get("/")
 def catalogo():
     busca = texto(request.args.get("q"))[:60]
-    sabores = carregar_sabores()
+    sabores = todos = carregar_sabores()
     if busca:
         termo = sem_acento(busca)
         sabores = [s for s in sabores if termo in sem_acento(s["nome"]) or categoria_bate(termo, s["categoria"])]
-    return render_template("publico/catalogo.html", grupos=agrupar_por_categoria(sabores), busca=busca)
+    # Na busca pelo servidor (sem JavaScript), a página vai direto aos resultados.
+    return render_template(
+        "publico/catalogo.html", grupos=agrupar_por_categoria(sabores), busca=busca,
+        abertura=[] if busca else sabores_da_abertura(todos),
+        cerrado=[] if busca else sabores_do_cerrado(todos),
+    )
 
 
 @bp.route("/pedido", methods=["GET", "POST"])

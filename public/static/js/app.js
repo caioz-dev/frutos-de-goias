@@ -1,5 +1,6 @@
-// JavaScript mínimo, só para conforto. O site funciona sem ele: busca,
-// pedido e impressão também funcionam pelo servidor.
+// JavaScript de conforto, usado em todas as páginas. O site funciona sem ele:
+// busca, pedido e impressão também funcionam pelo servidor. As animações da
+// página inicial ficam em inicio.js.
 // Fica em arquivo separado porque o Content-Security-Policy proíbe
 // scripts embutidos no HTML.
 (function () {
@@ -35,9 +36,160 @@
         if (visiveis) algumVisivel = true;
       });
       if (semResultado) semResultado.hidden = algumVisivel;
+      alvo.dispatchEvent(new CustomEvent("filtrou", { detail: { termo: termo } }));
     }
     campo.addEventListener("input", aplicar);
+    // Com JavaScript o filtro é instantâneo: Enter não recarrega a página.
+    if (campo.form && campo.form.matches(".busca")) {
+      campo.form.addEventListener("submit", function (e) { e.preventDefault(); aplicar(); campo.blur(); });
+    }
   });
+
+  // ---------------------------------------------------------------- caixa
+  // Sabores escolhidos no catálogo, guardados só neste navegador (id e
+  // quantidade, sem dados pessoais). O formulário de pedido já abre preenchido.
+  var CHAVE = "caixa", MAX = 9999;
+  var caixa = {};
+  try { caixa = JSON.parse(localStorage.getItem(CHAVE)) || {}; } catch (e) { caixa = {}; }
+
+  function guardar(id, n) {
+    n = Math.max(0, Math.min(MAX, parseInt(n, 10) || 0));
+    if (n) caixa[id] = n; else delete caixa[id];
+    try { localStorage.setItem(CHAVE, JSON.stringify(caixa)); } catch (e) { /* modo privado */ }
+    document.dispatchEvent(new CustomEvent("caixa", { detail: { id: String(id) } }));
+  }
+  if (document.querySelector("[data-limpar-caixa]")) {
+    try { localStorage.removeItem(CHAVE); } catch (e) { /* modo privado */ }
+    caixa = {};
+  }
+
+  function botao(classe, rotulo, sinal, acao) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = classe; b.setAttribute("aria-label", rotulo);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (sinal > 0 ? "M12 5v14M5 12h14" : "M5 12h14") + '"/></svg>';
+    b.addEventListener("click", acao);
+    return b;
+  }
+  var calmo = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Botões "+" dos sabores no catálogo e na casquinha.
+  document.querySelectorAll(".sabor[data-id], [data-fruta][data-id]").forEach(function (item) {
+    var id = item.dataset.id;
+    var nomeEl = item.querySelector(".sabor__nome, .cerrado__nome, .cerrado__botao");
+    var nome = nomeEl ? nomeEl.textContent.trim() : "";
+    var grupo = document.createElement("div");
+    grupo.className = "qtd";
+    var campo = document.createElement("input");
+    campo.type = "number"; campo.min = 0; campo.max = MAX; campo.inputMode = "numeric";
+    campo.setAttribute("aria-label", "Quantidade de " + nome);
+    var menos = botao("qtd__botao", "Tirar um " + nome, -1, function () { guardar(id, (caixa[id] || 0) - 1); if (!caixa[id]) mais.focus(); });
+    var mais = botao("qtd__botao qtd__mais", "Pôr " + nome + " no pedido", 1, function () {
+      guardar(id, (caixa[id] || 0) + 1);
+      voar(item);
+    });
+    campo.addEventListener("change", function () { guardar(id, campo.value); });
+    grupo.append(menos, campo, mais);
+    item.appendChild(grupo);
+    var mostrar = function (e) {
+      if (e && e.detail.id !== id) return;
+      var n = caixa[id] || 0;
+      campo.value = n; item.classList.toggle("escolhido", n > 0);
+      menos.hidden = campo.hidden = !n;
+    };
+    document.addEventListener("caixa", mostrar);
+    mostrar();
+    var forma = item.querySelector(".sabor__forma");
+    if (forma) forma.addEventListener("click", function () { mais.click(); });
+  });
+
+  // Barra fixa com o total e os últimos picolés escolhidos.
+  var barra = document.querySelector("[data-caixa]");
+  var recentes = [];
+  function fotoDe(id) {
+    var img = document.querySelector('.sabor[data-id="' + id + '"] img');
+    return img && img.src;
+  }
+  if (barra) {
+    var pilha = barra.querySelector("[data-caixa-pilha]");
+    recentes = Object.keys(caixa).filter(fotoDe).slice(-3);
+    var pintar = function (e) {
+      var total = Object.keys(caixa).reduce(function (s, k) { return s + caixa[k]; }, 0);
+      if (e) {
+        recentes = recentes.filter(function (i) { return i !== e.detail.id && caixa[i]; });
+        if (caixa[e.detail.id] && fotoDe(e.detail.id)) recentes.push(e.detail.id);
+        recentes = recentes.slice(-3);
+      }
+      barra.querySelector("[data-caixa-total]").textContent = total;
+      if (barra.hidden && total && !calmo.matches && barra.animate) {
+        barra.hidden = false;
+        barra.animate([{ translate: "0 130%" }, { translate: "0 0" }], { duration: 480, easing: "cubic-bezier(.2,1.4,.4,1)" });
+      }
+      barra.hidden = !total;
+      pilha.textContent = "";
+      recentes.forEach(function (id) { var i = new Image(); i.src = fotoDe(id); i.alt = ""; pilha.appendChild(i); });
+    };
+    document.addEventListener("caixa", pintar);
+    pintar();
+  }
+
+  // O picolé escolhido voa até a caixa.
+  function voar(item) {
+    if (!barra || calmo.matches || !item.animate) return;
+    var origem = item.querySelector(".sabor__forma img");
+    var src = origem ? origem.src : fotoDe(item.dataset.id);
+    if (!src) return;
+    var a = (origem || item.querySelector(".qtd")).getBoundingClientRect(), b = barra.getBoundingClientRect();
+    var i = new Image(); i.src = src; i.alt = ""; i.className = "voando";
+    var larg = origem ? a.width : 60;
+    i.style.width = larg + "px"; i.style.left = a.left + "px"; i.style.top = a.top + "px";
+    document.body.appendChild(i);
+    var dx = b.left + 50 - a.left - larg / 2, dy = b.top - a.top - larg * 0.7;
+    i.animate([
+      { transform: "none", easing: "cubic-bezier(.3,0,.7,.6)" },
+      { transform: "translate(" + dx * 0.45 + "px," + (Math.min(dy * 0.3, 0) - 90) + "px) rotate(-22deg) scale(.8)", offset: .45, easing: "cubic-bezier(.4,.2,.9,.7)" },
+      { transform: "translate(" + dx + "px," + dy + "px) rotate(20deg) scale(.3)", opacity: 1, offset: .96 },
+      { transform: "translate(" + dx + "px," + dy + "px) rotate(20deg) scale(.3)", opacity: 0 }
+    ], { duration: 640 }).onfinish = function () {
+      i.remove();
+      barra.querySelector("[data-caixa-pilha]").animate([{ transform: "none" }, { transform: "translateY(-9px)" }, { transform: "none" }], { duration: 260, easing: "ease-out" });
+    };
+  }
+
+  // Linhas (Tradicionais, Premium...): mostra uma por vez; a busca olha todas.
+  var linhas = document.querySelector("[data-linhas]"), listaSabores = document.getElementById("lista-sabores");
+  if (linhas && listaSabores) {
+    var links = Array.prototype.slice.call(linhas.querySelectorAll("a"));
+    var escolhida = links[0];
+    var abrirLinha = function (link, animar) {
+      escolhida = link;
+      var alvo = document.querySelector(link.getAttribute("href"));
+      links.forEach(function (l) { if (l === link) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current"); });
+      listaSabores.classList.add("filtrando-uma");
+      listaSabores.querySelectorAll("[data-categoria]").forEach(function (c) { c.hidden = c !== alvo; });
+      if (animar && !calmo.matches) {
+        alvo.querySelectorAll(".sabor__forma img").forEach(function (img, i) {
+          if (i < 18 && img.animate) img.animate([{ translate: "0 105%" }, { translate: "0 0" }], { duration: 520, delay: i * 28, easing: "cubic-bezier(.2,1.35,.4,1)", fill: "backwards" });
+        });
+      }
+    };
+    links.forEach(function (l) {
+      l.addEventListener("click", function (e) {
+        e.preventDefault();
+        var busca = document.querySelector('[data-filtro="#lista-sabores"]');
+        if (busca && busca.value) { busca.value = ""; busca.dispatchEvent(new Event("input")); }
+        abrirLinha(l, true);
+        l.scrollIntoView({ inline: "center", block: "nearest", behavior: calmo.matches ? "auto" : "smooth" });
+      });
+    });
+    listaSabores.addEventListener("filtrou", function (e) {
+      if (e.detail.termo) {
+        listaSabores.classList.remove("filtrando-uma");
+        links.forEach(function (l) { l.removeAttribute("aria-current"); });
+      } else abrirLinha(escolhida);
+    });
+    var daUrl = links.filter(function (l) { return l.getAttribute("href") === location.hash; })[0];
+    abrirLinha(daUrl || links[0]);
+  }
 
   // Total de unidades escolhidas no formulário de pedido.
   var form = document.querySelector("[data-form-pedido]");
@@ -52,6 +204,24 @@
       });
       total.textContent = soma;
     };
+    form.querySelectorAll("[data-qtd]").forEach(function (c) {
+      var id = c.name.replace("qtd_", "");
+      // Abre com o que foi escolhido no catálogo. Se o servidor devolveu o
+      // formulário com erro, vale o que a pessoa já tinha digitado.
+      if (form.hasAttribute("data-preencher") && caixa[id] && !c.value) c.value = caixa[id];
+      var nome = c.closest("[data-nome]").dataset.nome;
+      var mudar = function (d) {
+        c.value = Math.max(0, Math.min(MAX, (parseInt(c.value, 10) || 0) + d)) || "";
+        c.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      c.before(botao("qtd__botao", "Tirar um " + nome, -1, function () { mudar(-1); }));
+      c.after(botao("qtd__botao qtd__mais", "Pôr mais um " + nome, 1, function () { mudar(1); }));
+      c.addEventListener("input", function () { guardar(id, c.value); });
+    });
+    // Sabores que saíram do catálogo ou ficaram indisponíveis saem da caixa.
+    Object.keys(caixa).forEach(function (id) {
+      if (!form.querySelector('[name="qtd_' + id + '"]')) guardar(id, 0);
+    });
     form.addEventListener("input", atualizar);
     atualizar();
   }

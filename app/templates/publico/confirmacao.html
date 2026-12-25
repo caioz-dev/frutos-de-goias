@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titulo %}Pedido recebido{% endblock %}
 {% block conteudo %}
-<section class="cartao cartao--sucesso">
+<section class="cartao cartao--sucesso" data-limpar-caixa>
   <h1>Pedido recebido!</h1>
   <p class="numero-pedido">Pedido nº <strong>{{ pedido.id }}</strong></p>
   <p>Anote o número. Para acompanhar, use a página <a href="{{ url_for('publico.consultar') }}">Meu pedido</a> com este número e o telefone informado.</p>

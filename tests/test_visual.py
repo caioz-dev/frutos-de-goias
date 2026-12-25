@@ -1,0 +1,53 @@
+"""Imagem e cor de cada sabor (app/visual.py) e a página inicial nova."""
+
+from pathlib import Path
+
+import pytest
+
+from app.visual import ABERTURA, CERRADO, PADRAO, VISUAIS, visual_do_sabor
+from seed import SABORES
+
+ESTATICOS = Path(__file__).resolve().parent.parent / "public" / "static"
+
+
+@pytest.mark.parametrize("nome, esperado", [
+    ("Pequi", "pequi"),
+    ("Açaí com Ninho", "acai-ninho"),
+    ("Ninho com Morango Zero", "ninho-morango"),
+    ("Paleta Morango", "paleta-morango"),
+    ("Kids Mar Azul", "kids-mar-azul"),
+    ("Manga com Pimenta", "manga"),       # sabor novo: usa o mais parecido
+    ("Sabor Inventado", PADRAO),
+])
+def test_visual_pelo_nome(nome, esperado):
+    assert visual_do_sabor(nome) == esperado
+
+
+def test_todo_sabor_do_catalogo_inicial_tem_imagem_propria():
+    sem = [n for nomes in SABORES.values() for n in nomes if visual_do_sabor(n) == PADRAO]
+    assert sem == []
+
+
+def test_imagens_existem():
+    for chave in VISUAIS:
+        assert (ESTATICOS / "img" / "sabores" / f"{chave}.webp").is_file(), chave
+    for chave in CERRADO:
+        assert (ESTATICOS / "img" / "bolas" / f"{chave}.webp").is_file(), chave
+    assert all("abre" in VISUAIS[c] for c in ABERTURA)
+
+
+def test_inicio_mostra_abertura_so_com_sabores_disponiveis(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "data-abertura" in html and "data-cerrado" in html
+    assert 'data-nome="Pistache" data-visual="pistache">' in html  # indisponível: sem data-id
+
+
+def test_busca_vai_direto_aos_resultados(client):
+    html = client.get("/?q=pequi").get_data(as_text=True)
+    assert "data-abertura" not in html and "data-cerrado" not in html
+
+
+def test_sem_style_embutido(client):
+    """O CSP bloqueia style="..." no HTML: as cores vêm de sabores.css."""
+    for url in ("/", "/pedido", "/consultar"):
+        assert " style=" not in client.get(url).get_data(as_text=True)

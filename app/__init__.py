@@ -23,6 +23,7 @@ from werkzeug.security import generate_password_hash
 from . import db
 from .horario import agora, para_local
 from .seguranca import TELEFONE_MAX, TELEFONE_PATTERN, aplicar_cabecalhos
+from .visual import visual_do_sabor
 
 PASTA_PROJETO = Path(__file__).resolve().parent.parent
 
@@ -182,6 +183,8 @@ def registrar_filtros(app: Flask) -> None:
 
     # O HTML usa a mesma regra de telefone que o servidor.
     app.jinja_env.globals.update(TELEFONE_PATTERN=TELEFONE_PATTERN, TELEFONE_MAX=TELEFONE_MAX)
+    # Imagem e cor de cada sabor, a partir do nome.
+    app.jinja_env.globals.update(visual=visual_do_sabor)
 
     @app.template_global("estatico")
     def estatico(arquivo: str) -> str:

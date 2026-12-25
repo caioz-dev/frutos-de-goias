@@ -14,3 +14,4 @@ __pycache__/
 # Não são necessários em produção
 tests/
 docs/capturas/
+frontend/

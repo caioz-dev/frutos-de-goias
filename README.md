@@ -49,7 +49,8 @@ frutos-de-goias/
 │   ├── rotas_publicas.py   # catálogo, pedido, consulta
 │   ├── rotas_admin.py      # login, pedidos, status, impressão, sabores
 │   └── templates/          # páginas HTML (Jinja2)
-├── public/static/          # CSS, JS e logo (na Vercel, servidos direto pela CDN)
+├── frontend/               # fonte das animações 3D e gerador de imagens (só no PC)
+├── public/static/          # CSS, JS, fontes e imagens dos sabores (na Vercel, servidos direto pela CDN)
 ├── tests/                  # testes automatizados (pytest)
 ├── vercel.json             # cache longo para CSS/JS/logo versionados (?v=) na CDN da Vercel
 ├── docs/arquitetura.md     # documentação técnica
@@ -454,6 +455,25 @@ instalado com o PostgreSQL do PC; ele precisa ser da mesma versão do Neon ou ma
 
 O Neon também guarda um histórico curto do banco: em **Branches** → **Restore** dá para voltar
 o banco a um momento recente.
+
+---
+
+## Visual e animações
+
+- `app/visuais.json`: cor, recheio e pedaços de cada sabor. `app/visual.py` escolhe a imagem pelo
+  nome; um sabor novo usa a do mais parecido.
+- `public/static/js/inicio.js` é **gerado**: edite `frontend/src/` e recompile. As imagens em
+  `public/static/img/sabores` e `css/sabores.css` também são geradas.
+
+```powershell
+cd frontend
+npm install
+npx playwright install chromium   # só para gerar imagens
+npm run js                        # animações
+npm run imagens                   # todas as imagens (ou: npm run imagens -- pequi)
+```
+
+A Vercel não precisa de nada disso: os arquivos prontos já vão no repositório.
 
 ---
 

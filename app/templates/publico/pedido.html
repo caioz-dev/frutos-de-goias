@@ -6,7 +6,7 @@
 
 {% include "_erros_form.html" %}
 
-<form method="post" action="{{ url_for('publico.fazer_pedido') }}" class="form-pedido" data-form-pedido>
+<form method="post" action="{{ url_for('publico.fazer_pedido') }}" class="form-pedido" data-form-pedido{% if not erros %} data-preencher{% endif %}>
   {# Token CSRF: prova que o formulário foi gerado por este servidor. #}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
@@ -24,6 +24,7 @@
           {% for s in sabores %}
           {% set campo = 'qtd_' ~ s.id %}
           <li class="item-qtd{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}">
+            <span class="item-qtd__foto"><img src="{{ estatico('img/sabores/' ~ visual(s.nome) ~ '.webp') }}" alt="" width="260" height="560" loading="lazy" decoding="async"></span>
             {% if s.disponivel %}
               <label for="{{ campo }}">{{ s.nome }}</label>
               <input id="{{ campo }}" name="{{ campo }}" type="number" inputmode="numeric"

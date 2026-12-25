@@ -1,35 +1,126 @@
 {% extends "base.html" %}
 {% block titulo_completo %}Frutos de Goiás{% endblock %}
+{% block classe_body %}inicio{% if abertura %} inicio--aberta{% endif %}{% endblock %}
+{% block estilos %}
+  <link rel="stylesheet" href="{{ estatico('css/sabores.css') }}">
+  <link rel="stylesheet" href="{{ estatico('css/inicio.css') }}">
+{% endblock %}
+{% block scripts %}
+  {% if abertura or cerrado %}<script src="{{ estatico('js/inicio.js') }}" defer></script>{% endif %}
+{% endblock %}
+
+{% block vitrine %}
+{% if abertura %}
+{% set primeiro = abertura[0] %}
+<section class="abertura" data-abertura data-campo="{{ primeiro.visual }}" aria-label="Sabores em destaque">
+  <svg class="abertura__cortina" aria-hidden="true"><path/></svg>
+  <p class="abertura__nome" data-nome-gigante aria-hidden="true">{{ primeiro.nome }}</p>
+  <img class="abertura__foto" data-foto src="{{ estatico('img/sabores/' ~ primeiro.visual ~ '.webp') }}" alt="" width="260" height="560" fetchpriority="high">
+  <canvas class="abertura__tela" data-tela aria-hidden="true" data-imagens="{{ url_for('static', filename='img/sabores/') }}" data-sabores="{{ abertura|tojson|forceescape }}"></canvas>
+
+  <div class="abertura__texto">
+    <h1>Picolé e sorvete com fruta do cerrado</h1>
+    <p>Mais os clássicos de sempre. Escolha os sabores e faça o pedido da sua empresa ou escola.</p>
+    <a class="botao botao--grande" href="{{ url_for('publico.fazer_pedido') }}">Fazer pedido</a>
+  </div>
+
+  <div class="abertura__controles" data-controles hidden>
+    <button type="button" class="botao-morder" data-morder>Morder</button>
+    <div class="abertura__setas">
+      <button type="button" data-passo="-1" aria-label="Sabor anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" data-passo="1" aria-label="Próximo sabor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <p class="sr-only" role="status" data-sabor-atual></p>
+  </div>
+</section>
+{% endif %}
+
+{% if cerrado %}
+<section class="cerrado" data-cerrado>
+  <svg class="pingos" data-pingos aria-hidden="true"><path/></svg>
+  <div class="cerrado__conteudo">
+    <div class="casquinha" data-casquinha data-imagens="{{ url_for('static', filename='img/bolas/') }}" aria-hidden="true">
+      <img class="casquinha__cone" src="{{ estatico('img/bolas/casquinha.webp') }}" alt="" width="460" height="680" loading="lazy">
+      <img class="casquinha__bola casquinha__bola--parada" src="{{ estatico('img/bolas/' ~ cerrado[0].visual ~ '.webp') }}" alt="" width="520" height="440" loading="lazy">
+    </div>
+    <div class="cerrado__lista">
+      <h2>Empilhe o cerrado</h2>
+      <p class="cerrado__ajuda" data-ajuda-cerrado hidden>Toque numa fruta para pôr mais uma bola.</p>
+      <ul>
+        {% for f in cerrado %}
+        <li data-fruta="{{ f.visual }}" data-id="{{ f.id }}" data-visual="{{ f.visual }}">
+          <span class="cerrado__nome">{{ f.nome }}</span>
+          <p>{{ f.texto }}</p>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
 {% block conteudo %}
-<section class="destaque">
-  <h1>Nossos sabores</h1>
-  <p>Sorvetes artesanais com frutas do cerrado e clássicos de sempre. Escolha os sabores e faça o pedido da sua empresa ou escola.</p>
-  <a class="botao botao--grande" href="{{ url_for('publico.fazer_pedido') }}">Fazer pedido</a>
+<section class="catalogo" id="sabores">
+  <div class="catalogo__topo">
+    <h2 class="catalogo__titulo">{% if busca %}Resultado para "{{ busca }}"{% else %}Todos os sabores{% endif %}</h2>
+    <form class="busca" method="get" action="{{ url_for('publico.catalogo') }}" role="search">
+      <label for="busca" class="sr-only">Buscar sabor</label>
+      <input id="busca" type="search" name="q" value="{{ busca }}" placeholder="Buscar sabor, ex.: pequi"
+             maxlength="60" autocomplete="off" data-filtro="#lista-sabores">
+      <button type="submit" class="botao botao--secundario">Buscar</button>
+    </form>
+  </div>
+
+  {% if grupos|length > 1 %}
+  <nav class="linhas" aria-label="Linhas de sabores" data-linhas>
+    {% for categoria, sabores in grupos %}
+    <a href="#linha-{{ loop.index }}">{{ categoria }} <span>{{ sabores|length }}</span></a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  <div id="lista-sabores">
+    {% for categoria, sabores in grupos %}
+    <section class="categoria" id="linha-{{ loop.index }}" data-categoria="{{ categoria }}">
+      <h3>{{ categoria }}</h3>
+      <ul class="grade-sabores">
+        {% for s in sabores %}
+        {% set chave = visual(s.nome) %}
+        <li class="sabor{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}" data-visual="{{ chave }}"{% if s.disponivel %} data-id="{{ s.id }}"{% endif %}>
+          <span class="sabor__forma"><img src="{{ estatico('img/sabores/' ~ chave ~ '.webp') }}" alt="" width="260" height="560" loading="lazy" decoding="async"></span>
+          <span class="sabor__nome">{{ s.nome }}</span>
+          {% if not s.disponivel %}<span class="etiqueta">Indisponível</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% else %}
+    <p class="vazio">Nenhum sabor encontrado{% if busca %} para "{{ busca }}"{% endif %}.</p>
+    {% endfor %}
+    <p class="vazio" data-sem-resultado hidden>Nenhum sabor com esse nome. Tente outra palavra.</p>
+  </div>
+  {% if busca %}<p><a class="botao botao--secundario" href="{{ url_for('publico.catalogo') }}">Ver todos os sabores</a></p>{% endif %}
 </section>
 
-<form class="busca" method="get" action="{{ url_for('publico.catalogo') }}" role="search">
-  <label for="busca" class="sr-only">Buscar sabor</label>
-  <input id="busca" type="search" name="q" value="{{ busca }}" placeholder="Buscar sabor, ex.: pequi"
-         maxlength="60" autocomplete="off" data-filtro="#lista-sabores">
-  <button type="submit" class="botao botao--secundario">Buscar</button>
-</form>
+{% if not busca %}
+<section class="como">
+  <div class="como__picoles" aria-hidden="true">
+    {% for chave in ['morango', 'skimo', 'limao-suico'] %}<img src="{{ estatico('img/sabores/' ~ chave ~ '.webp') }}" alt="" width="260" height="560" loading="lazy">{% endfor %}
+  </div>
+  <h2>Do freezer para a sua empresa ou escola</h2>
+  <ol>
+    <li><strong>Escolha os sabores</strong><p>E a quantidade de cada um, de 1 a 9999 unidades.</p></li>
+    <li><strong>Envie seus dados</strong><p>Com a data que prefere. Não há pagamento pelo site.</p></li>
+    <li><strong>Acompanhe a separação</strong><p>Em <a href="{{ url_for('publico.consultar') }}">Meu pedido</a>, com o número e o telefone.</p></li>
+  </ol>
+  <a class="botao botao--grande" href="{{ url_for('publico.fazer_pedido') }}">Fazer pedido</a>
+</section>
+{% endif %}
 
-<div id="lista-sabores">
-  {% for categoria, sabores in grupos %}
-  <section class="categoria" data-categoria="{{ categoria }}">
-    <h2>{{ categoria }} <span class="categoria__qtd">{{ sabores|length }}</span></h2>
-    <ul class="grade-sabores">
-      {% for s in sabores %}
-      <li class="sabor{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}">
-        <span class="sabor__nome">{{ s.nome }}</span>
-        {% if not s.disponivel %}<span class="etiqueta">Indisponível</span>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% else %}
-  <p class="vazio">Nenhum sabor encontrado{% if busca %} para "{{ busca }}"{% endif %}.</p>
-  {% endfor %}
-  <p class="vazio" data-sem-resultado hidden>Nenhum sabor encontrado.</p>
-</div>
+<a class="caixa" data-caixa href="{{ url_for('publico.fazer_pedido') }}" hidden>
+  <span class="caixa__pilha" data-caixa-pilha aria-hidden="true"></span>
+  <span class="caixa__texto"><strong data-caixa-total>0</strong> <span data-caixa-rotulo>na caixa</span></span>
+  <span class="caixa__acao">Revisar pedido</span>
+</a>
 {% endblock %}

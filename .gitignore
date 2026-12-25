@@ -23,3 +23,6 @@ __pycache__/
 # Ambiente virtual
 venv/
 .venv/
+
+# Ferramentas do visual (npm)
+frontend/node_modules/
