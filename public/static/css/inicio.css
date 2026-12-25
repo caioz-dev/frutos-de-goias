@@ -90,6 +90,7 @@
 .catalogo__topo { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 1.4rem; }
 .catalogo__titulo { font-size: clamp(2.6rem, 6vw, 5rem); line-height: .92; margin: 0; }
 .busca { margin: 0; flex: 0 1 26rem; }
+.catalogo__nota { color: var(--texto-suave); font-size: .9rem; margin: 0; }
 .linhas { display: flex; gap: .4rem; overflow-x: auto; margin: 0 -1.5rem 1.8rem; padding: .3rem 1.5rem; scrollbar-width: none; }
 .linhas::-webkit-scrollbar { display: none; }
 .linhas a {
@@ -104,7 +105,7 @@
 .categoria h3 { font-size: 1.7rem; margin: 0 0 .9rem; }
 .filtrando-uma .categoria h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .inicio .grade-sabores { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 1.6rem .9rem; }
-.inicio .sabor { --alt: 214px; position: relative; display: block; background: none; border: 0; border-radius: 0; padding: 0; }
+.inicio .sabor { --alt: 306px; position: relative; display: block; background: none; border: 0; border-radius: 0; padding: 0; }
 /* Cada sabor sai de uma forma de picolé; a cor sobe quando ele é escolhido. */
 .sabor__forma {
   position: relative; display: block; height: var(--alt); cursor: pointer; overflow: hidden; border-radius: 90px 90px 14px 14px; background: var(--gelo-2);
@@ -114,7 +115,7 @@
   transition: transform .55s cubic-bezier(.2, .8, .2, 1);
 }
 .sabor__forma img {
-  position: absolute; left: 50%; top: 15px; width: 126px; height: auto; margin-left: -63px;
+  position: absolute; left: 50%; top: 4px; width: 138px; height: auto; margin-left: -69px;
   transition: transform .55s var(--mola); transform: rotate(0deg);
 }
 .sabor[data-id]:hover .sabor__forma::before, .sabor.escolhido .sabor__forma::before { transform: none; }
@@ -161,9 +162,9 @@
   background: var(--tinta); color: #fff; text-decoration: none; white-space: nowrap; box-shadow: 0 10px 30px rgba(0, 40, 18, .35);
 }
 .caixa__pilha { position: relative; align-self: stretch; width: 74px; }
-.caixa__pilha img { position: absolute; bottom: 20px; width: 34px; height: auto; transition: transform .4s var(--mola); clip-path: inset(0 0 8% 0); }
+.caixa__pilha img { position: absolute; bottom: 12px; width: 36px; height: auto; transition: transform .4s var(--mola); }
 .caixa__pilha img:nth-child(1) { left: 0; transform: rotate(-16deg); }
-.caixa__pilha img:nth-child(2) { left: 20px; bottom: 26px; }
+.caixa__pilha img:nth-child(2) { left: 20px; bottom: 18px; }
 .caixa__pilha img:nth-child(3) { left: 40px; transform: rotate(16deg); }
 .caixa__texto strong { font-size: 1.25rem; }
 .caixa__acao { display: grid; place-items: center; height: 48px; padding: 0 1.2rem; border-radius: 24px; background: var(--amarelo); color: var(--tinta); font-weight: 700; }
@@ -184,7 +185,7 @@
   .cerrado__conteudo { grid-template-columns: 1fr; padding-top: 8rem; gap: 1.5rem; }
   .casquinha { --s: 190px; }
   .inicio .grade-sabores { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem .75rem; }
-  .inicio .sabor { --alt: 200px; }
+  .inicio .sabor { --alt: 300px; }
   .inicio .sabor .etiqueta { top: 160px; }
   .busca { flex-basis: 100%; }
   .como__picoles { position: relative; right: auto; top: 0; width: 270px; height: 275px; margin: -1.5rem auto 1.2rem; }

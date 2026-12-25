@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 
 VISUAIS = json.loads((Path(__file__).parent / "visuais.json").read_text(encoding="utf-8"))
+# Sabores com embalagem própria (nome impresso): img/produtos/<chave>.webp.
+PRODUTOS = json.loads((Path(__file__).parent / "produtos.json").read_text(encoding="utf-8"))
 PADRAO = "padrao"
 IGNORAR = {"com", "ao", "de", "do", "da", "e", "em"}
 _PALAVRAS = {chave: frozenset(chave.split("-")) for chave in VISUAIS if chave != PADRAO}
@@ -31,12 +33,21 @@ CERRADO = {
 }
 
 
+def _palavras(nome: str) -> list[str]:
+    s = unicodedata.normalize("NFD", nome.casefold())
+    return re.findall(r"[a-z0-9]+", "".join(c for c in s if unicodedata.category(c) != "Mn"))
+
+
+def imagem_do_sabor(nome: str) -> str:
+    """Caminho da foto em static/. Sabor novo: embalagem sem nome, na cor mais parecida."""
+    chave = "-".join(_palavras(nome))
+    return f"img/produtos/{chave}.webp" if chave in PRODUTOS else f"img/sabores/{visual_do_sabor(nome)}.webp"
+
+
 @lru_cache(maxsize=1024)
 def visual_do_sabor(nome: str) -> str:
     """'Ninho com Morango Zero' -> 'ninho-morango' (chave de visuais.json)."""
-    s = unicodedata.normalize("NFD", nome.casefold())
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    palavras = [p for p in re.findall(r"[a-z0-9]+", s) if p not in IGNORAR]
+    palavras = [p for p in _palavras(nome) if p not in IGNORAR]
     conjunto = set(palavras)
     melhores = [c for c, ps in _PALAVRAS.items() if ps <= conjunto]
     if not melhores:

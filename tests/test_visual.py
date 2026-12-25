@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.visual import ABERTURA, CERRADO, PADRAO, VISUAIS, visual_do_sabor
+from app.visual import ABERTURA, CERRADO, PADRAO, PRODUTOS, VISUAIS, imagem_do_sabor, visual_do_sabor
 from seed import SABORES
 
 ESTATICOS = Path(__file__).resolve().parent.parent / "public" / "static"
@@ -28,11 +28,22 @@ def test_todo_sabor_do_catalogo_inicial_tem_imagem_propria():
     assert sem == []
 
 
+def test_embalagem_com_nome_so_para_o_proprio_sabor():
+    assert imagem_do_sabor("Morango Zero") == "img/produtos/morango-zero.webp"
+    assert imagem_do_sabor("Manga com Pimenta") == "img/sabores/manga.webp"
+    assert all(imagem_do_sabor(n).startswith("img/produtos/") for nomes in SABORES.values() for n in nomes)
+
+
 def test_imagens_existem():
     for chave in VISUAIS:
         assert (ESTATICOS / "img" / "sabores" / f"{chave}.webp").is_file(), chave
     for chave in CERRADO:
         assert (ESTATICOS / "img" / "bolas" / f"{chave}.webp").is_file(), chave
+    for chave in PRODUTOS:
+        assert (ESTATICOS / "img" / "produtos" / f"{chave}.webp").is_file(), chave
+    for chave in ABERTURA:
+        for fim in ("", "-cor", "-relevo"):
+            assert (ESTATICOS / "img" / "abertura" / f"{chave}{fim}.webp").is_file(), chave + fim
     assert all("abre" in VISUAIS[c] for c in ABERTURA)
 
 

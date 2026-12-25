@@ -3,7 +3,7 @@
 //   2. pingos: a cor do sabor derrete sobre a seção de baixo;
 //   3. casquinha: bolas de sorvete empilhadas com mola.
 // Sem WebGL, a abertura continua com a foto do picolé.
-import { T, Picole, enfeite, criarRenderer, ambiente, sorteio } from "./modelos.js";
+import { T, Picole, enfeite, criarRenderer, ambiente, sorteio, texturasDeImagens } from "./modelos.js";
 
 const CALMO = matchMedia("(prefers-reduced-motion: reduce)");
 const $ = (s, r = document) => r.querySelector(s);
@@ -110,7 +110,7 @@ function iniciarAbertura(sec) {
     }
     document.documentElement.style.setProperty("--campo", a.campo);
     $('meta[name="theme-color"]')?.setAttribute("content", a.campo);
-    foto.src = tela.dataset.imagens + s.visual + ".webp";
+    foto.src = tela.dataset.imagens + "abertura/" + s.visual + ".webp";
     cena?.enfeitar(a.enfeite);
   }
 
@@ -152,17 +152,21 @@ function iniciarAbertura(sec) {
     const cam = new T.PerspectiveCamera(24, 1, 0.1, 60); cam.position.set(0, 0, 14);
     const roda = new T.Group(); mundo.add(roda);
     const itens = [];
-    const criar = (i) => {
+    const imagem = (arq) => { const i = new Image(); i.src = tela.dataset.imagens + "abertura/" + arq + ".webp"; return i.decode().then(() => i); };
+    const criar = async (i) => {
       const s = sabores[i];
-      const p = new Picole(s.visual, s.v, { seg: 104, det: 1, tam: 512 });
+      const prontas = texturasDeImagens(...await Promise.all([imagem(s.visual + "-cor"), imagem(s.visual + "-relevo")]));
+      if (itens[i]) return;
+      const p = new Picole(s.visual, s.v, { seg: 120, det: 1, prontas });
       p.eixo = new T.Group(); p.eixo.add(p.grupo); p.grupo.position.y = 0.55;
       p.sobe = new Mola(-7, 80, 12); p.sobe.alvo = 0;
       p.giro = new Mola(0, 120, 9); p.inclina = new Mola(0, 60, 14); p.anim = null; p.volta = 0;
       roda.add(p.eixo); itens[i] = p;
     };
-    criar(0);
-    // Os outros sabores entram um por quadro, sem travar a primeira pintura.
-    [1, N - 1, ...Array(N).keys()].forEach((i, k) => setTimeout(() => { if (i >= 0 && i < N && !itens[i]) criar(i); }, 120 + k * 90));
+    // O primeiro sabor aparece logo; os outros entram em fila, sem travar a tela.
+    (async () => {
+      for (const i of new Set([0, 1 % N, N - 1, ...Array(N).keys()])) try { await criar(i); } catch (e) { /* sem a textura, este sabor fica de fora */ }
+    })();
 
     // Enfeites (fruta, chocolate, bolhas) em volta do picolé.
     const LUGARES = [[-2.35, 1.75, -0.6, 0.85], [2.5, 1.55, -0.8, 0.72], [-2.05, -0.35, 1.5, 0.5], [2.0, -0.75, 1.8, 0.74], [-5.3, 2.2, -2.6, 0.9], [5.9, -1.3, -2.4, 0.9], [1.35, 2.15, 1.4, 0.36]];
@@ -286,7 +290,7 @@ function iniciarAbertura(sec) {
         graos.forEach((g, i) => { o3.position.copy(g.p); o3.rotation.set(g.vida * 5 + i, g.vida * 3, i); o3.scale.setScalar(g.vida > 0 ? g.s * Math.min(g.vida * 3, 1) : 0); o3.updateMatrix(); mig.setMatrixAt(i, o3.matrix); });
         mig.instanceMatrix.needsUpdate = true;
         r.render(mundo, cam);
-        sec.classList.add("tem3d");
+        if (itens[0]) sec.classList.add("tem3d");
       },
     };
     enfeitar(sabores[0].v.abre.enfeite);

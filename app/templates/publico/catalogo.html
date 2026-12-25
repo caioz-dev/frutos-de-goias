@@ -15,8 +15,8 @@
 <section class="abertura" data-abertura data-campo="{{ primeiro.visual }}" aria-label="Sabores em destaque">
   <svg class="abertura__cortina" aria-hidden="true"><path/></svg>
   <p class="abertura__nome" data-nome-gigante aria-hidden="true">{{ primeiro.nome }}</p>
-  <img class="abertura__foto" data-foto src="{{ estatico('img/sabores/' ~ primeiro.visual ~ '.webp') }}" alt="" width="260" height="560" fetchpriority="high">
-  <canvas class="abertura__tela" data-tela aria-hidden="true" data-imagens="{{ url_for('static', filename='img/sabores/') }}" data-sabores="{{ abertura|tojson|forceescape }}"></canvas>
+  <img class="abertura__foto" data-foto src="{{ estatico('img/abertura/' ~ primeiro.visual ~ '.webp') }}" alt="" width="390" height="840" fetchpriority="high">
+  <canvas class="abertura__tela" data-tela aria-hidden="true" data-imagens="{{ url_for('static', filename='img/') }}" data-sabores="{{ abertura|tojson|forceescape }}"></canvas>
 
   <div class="abertura__texto">
     <h1>Picolé e sorvete com fruta do cerrado</h1>
@@ -88,7 +88,7 @@
         {% for s in sabores %}
         {% set chave = visual(s.nome) %}
         <li class="sabor{% if not s.disponivel %} sabor--indisponivel{% endif %}" data-nome="{{ s.nome }}" data-visual="{{ chave }}"{% if s.disponivel %} data-id="{{ s.id }}"{% endif %}>
-          <span class="sabor__forma"><img src="{{ estatico('img/sabores/' ~ chave ~ '.webp') }}" alt="" width="260" height="560" loading="lazy" decoding="async"></span>
+          <span class="sabor__forma"><img src="{{ estatico(imagem(s.nome)) }}" alt="" width="300" height="560" loading="lazy" decoding="async"></span>
           <span class="sabor__nome">{{ s.nome }}</span>
           {% if not s.disponivel %}<span class="etiqueta">Indisponível</span>{% endif %}
         </li>
@@ -100,13 +100,14 @@
     {% endfor %}
     <p class="vazio" data-sem-resultado hidden>Nenhum sabor com esse nome. Tente outra palavra.</p>
   </div>
+  <p class="catalogo__nota">Imagens ilustrativas.</p>
   {% if busca %}<p><a class="botao botao--secundario" href="{{ url_for('publico.catalogo') }}">Ver todos os sabores</a></p>{% endif %}
 </section>
 
 {% if not busca %}
 <section class="como">
   <div class="como__picoles" aria-hidden="true">
-    {% for chave in ['morango', 'skimo', 'limao-suico'] %}<img src="{{ estatico('img/sabores/' ~ chave ~ '.webp') }}" alt="" width="260" height="560" loading="lazy">{% endfor %}
+    {% for chave in ['morango', 'skimo', 'limao-suico'] %}<img src="{{ estatico('img/abertura/' ~ chave ~ '.webp') }}" alt="" width="390" height="840" loading="lazy">{% endfor %}
   </div>
   <h2>Do freezer para a sua empresa ou escola</h2>
   <ol>
