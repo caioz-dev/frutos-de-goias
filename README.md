@@ -1,4 +1,25 @@
-# Frutos de Goiás: sistema de pedidos
+<div align="center">
+
+<img src="https://github.com/caioz-dev/frutos-de-goias/raw/producao/public/static/img/logo.png" alt="Frutos de Goiás" width="190">
+
+# Frutos de Goiás
+
+Site de catálogo e pedidos da sorveteria **Frutos de Goiás**, em Goiânia.
+
+[![Abrir o site](https://img.shields.io/badge/ABRIR_O_SITE-frutos--de--goias-FFE000?style=for-the-badge&labelColor=007A2F)](https://frutos-de-goias-mu.vercel.app)
+
+[![Site em movimento: picolés 3D, troca de sabor e casquinha do cerrado](https://github.com/caioz-dev/frutos-de-goias/raw/producao/docs/capturas/site.gif)](https://frutos-de-goias-mu.vercel.app)
+
+</div>
+
+> [!IMPORTANT]
+> **A versão atual, que está no ar, fica na branch [`producao`](https://github.com/caioz-dev/frutos-de-goias/tree/producao).**
+> Esta branch (`main`) guarda a base feita para o Projeto Integrador, que roda num PC com SQLite.
+> A entrega exata está na tag [`v1-entrega-pi`](https://github.com/caioz-dev/frutos-de-goias/tree/v1-entrega-pi).
+
+---
+
+# Versão do Projeto Integrador: sistema de pedidos
 
 Projeto Integrador III-A, Análise e Desenvolvimento de Sistemas, PUC Goiás.
 
