@@ -388,11 +388,13 @@ def test_adicionar_e_editar_sabor(client, app):
     client.post("/admin/sabores", data={"nome": "Baru com Doce de Leite", "categoria": "Premium", "csrf_token": token})
     assert "Baru com Doce de Leite" in client.get("/").get_data(as_text=True)
 
-    # nome repetido é recusado
+    # nome repetido é recusado (o POST anterior trocou o token CSRF)
+    token = token_csrf(client, "/admin/sabores")
     resp = client.post("/admin/sabores", data={"nome": "pequi", "categoria": "X", "csrf_token": token})
     assert resp.status_code == 400
 
     novo = id_sabor(app, "Baru com Doce de Leite")
+    token = token_csrf(client, "/admin/sabores")
     client.post(f"/admin/sabores/{novo}/editar", data={"nome": "Baru Cremoso", "categoria": "Especiais", "csrf_token": token})
     row = consulta(app, "SELECT nome, categoria FROM sabores WHERE id = %s", (novo,))
     assert (row["nome"], row["categoria"]) == ("Baru Cremoso", "Especiais")
