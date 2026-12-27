@@ -12,6 +12,7 @@ certificado gerado por gerar_certificado.py no desenvolvimento local.
 """
 
 import re
+import secrets
 import time
 import unicodedata
 from datetime import date
@@ -79,12 +80,27 @@ def aplicar_cabecalhos(resposta):
     resposta.headers["X-Frame-Options"] = "DENY"
     # Não vaza o endereço completo das páginas para outros sites.
     resposta.headers["Referrer-Policy"] = "same-origin"
+    # Desliga câmera, microfone, geolocalização e pagamentos: o site não usa nada disso.
+    resposta.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     aplicar_cache(resposta)
     # HSTS: o navegador passa a usar SEMPRE https neste domínio por 1 ano,
     # mesmo que alguém digite http://. Só em produção, onde o certificado é
     # válido; com o certificado autoassinado local isso travaria o localhost.
+    # includeSubDomains vale para subdomínios do domínio próprio, se houver.
     if current_app.config.get("PRODUCAO"):
-        resposta.headers["Strict-Transport-Security"] = "max-age=31536000"
+        resposta.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return resposta
+
+
+def rotacionar_csrf(resposta):
+    """Token CSRF de uso único: um POST aceito que redireciona troca o segredo da sessão.
+
+    O token usado deixa de valer e o próximo formulário recebe um novo. Respostas
+    que devolvem a página com erro (400, 401, 429) não rotacionam, para o
+    formulário mostrado continuar válido.
+    """
+    if request.method == "POST" and resposta.status_code in (301, 302, 303, 307, 308):
+        session["csrf_token"] = secrets.token_urlsafe(32)
     return resposta
 
 
@@ -323,6 +339,9 @@ class LimitadorEnvios:
 
 # 5 senhas erradas -> IP bloqueado por 5 minutos.
 limitador_login = LimitadorTentativas("login", max_falhas=5, bloqueio_segundos=300)
+# 10 senhas erradas para a mesma conta -> conta bloqueada por 5 minutos, mesmo
+# que venham de IPs diferentes (a chave "conta:usuario" ocupa a coluna ip).
+limitador_login_conta = LimitadorTentativas("login_conta", max_falhas=10, bloqueio_segundos=300)
 # A consulta pública também é limitada para dificultar "chutar" telefones.
 limitador_consulta = LimitadorTentativas("consulta", max_falhas=10, bloqueio_segundos=300)
 # Envio de pedidos: 10 a cada 10 minutos por IP, contra pedidos falsos em massa.
