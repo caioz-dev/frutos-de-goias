@@ -147,10 +147,10 @@ def buscar_pedidos(filtros: dict):
         condicoes.append("p.data_desejada = %s")
         params.append(date.fromisoformat(filtros["data_retirada"]))
     if filtros["instituicao"]:
-        # Escapa \\, % e _ para que sejam tratados como texto comum no padrão.
+        # Escapa \, % e _ para que sejam tratados como texto comum no padrão.
         # ILIKE = LIKE sem diferenciar maiúsculas (como o LIKE do SQLite fazia).
         termo = filtros["instituicao"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        condicoes.append("p.instituicao ILIKE %s ESCAPE '\\\\'")
+        condicoes.append("p.instituicao ILIKE %s ESCAPE '\\'")
         params.append(f"%{termo}%")
     where = ("WHERE " + " AND ".join(condicoes)) if condicoes else ""
     return get_db().execute(
