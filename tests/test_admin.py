@@ -1,11 +1,10 @@
 """Testes da área do dono: login, pedidos, status, impressão e sabores."""
 
-from datetime import date
-
 import pytest
 from werkzeug.security import check_password_hash
 
 from app.db import get_db
+from app.horario import hoje
 from conftest import ADMIN_SENHA, ADMIN_USUARIO, consulta, enviar_pedido, id_sabor, login, token_csrf
 
 ROTAS_PROTEGIDAS_GET = [
@@ -214,6 +213,7 @@ def test_post_com_sessao_revogada_nao_altera_nada(client, app):
 def test_trocar_a_senha_de_um_nao_derruba_o_outro(client, app):
     runner = app.test_cli_runner()
     runner.invoke(args=["criar-admin", "--usuario", "maria", "--senha", "outra-senha-forte"])
+
     login(client)
     runner.invoke(args=["trocar-senha", "--usuario", "maria"], input="nova-senha-maria\nnova-senha-maria\n")
     assert client.get("/admin/pedidos").status_code == 200
@@ -296,8 +296,8 @@ def test_lista_mostra_dados_do_cliente_e_filtra(client, app):
     html = client.get("/admin/pedidos?instituicao=ipê").get_data(as_text=True)
     assert "Empresa Ipê Amarelo" in html and "Escola Municipal Cerrado" not in html
 
-    hoje = date.today().isoformat()
-    assert "Escola Municipal Cerrado" in client.get(f"/admin/pedidos?data_pedido={hoje}").get_data(as_text=True)
+    hoje_iso = hoje().isoformat()
+    assert "Escola Municipal Cerrado" in client.get(f"/admin/pedidos?data_pedido={hoje_iso}").get_data(as_text=True)
     assert "nº 1" not in client.get("/admin/pedidos?data_pedido=2000-01-01").get_data(as_text=True)
 
 
