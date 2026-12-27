@@ -22,7 +22,7 @@ from werkzeug.security import generate_password_hash
 
 from . import db
 from .horario import agora, para_local
-from .seguranca import TELEFONE_MAX, TELEFONE_PATTERN, aplicar_cabecalhos
+from .seguranca import TELEFONE_MAX, TELEFONE_PATTERN, aplicar_cabecalhos, rotacionar_csrf
 from .visual import imagem_do_sabor, miniatura_do_sabor, visual_do_sabor
 
 PASTA_PROJETO = Path(__file__).resolve().parent.parent
@@ -115,10 +115,12 @@ def create_app(config_extra: dict | None = None) -> Flask:
     db.init_app(app)
 
     # Proteção CSRF em TODOS os formulários POST: cada formulário leva um token
-    # secreto ligado à sessão; requisições sem o token correto são recusadas.
+    # secreto ligado à sessão; requisições sem o token correto são recusadas e,
+    # depois de um POST aceito, o token é trocado (uso único).
     csrf.init_app(app)
 
     app.after_request(aplicar_cabecalhos)
+    app.after_request(rotacionar_csrf)
 
     from .rotas_admin import bp as bp_admin
     from .rotas_publicas import bp as bp_publico

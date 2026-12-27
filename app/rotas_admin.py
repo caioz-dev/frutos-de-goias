@@ -10,8 +10,8 @@ from .db import agora, get_db
 from .horario import FUSO_NOME, hoje
 from .rotas_publicas import agrupar_por_categoria, carregar_sabores, sem_acento
 from .seguranca import (
-    LIMITES, destino_seguro, encerrar_sessoes, iniciar_sessao, limitador_login, login_obrigatorio,
-    sessao_valida, texto,
+    LIMITES, destino_seguro, encerrar_sessoes, iniciar_sessao, limitador_login, limitador_login_conta,
+    login_obrigatorio, sessao_valida, texto,
 )
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -62,12 +62,20 @@ def login():
         return render_template("admin/login.html", proximo=proximo)
 
     ip = request.remote_addr or "?"
+    usuario = texto(request.form.get("usuario"))[:40]
+    chave_conta = f"conta:{usuario.casefold()}" if usuario else ""
     espera, vaga = limitador_login.iniciar(ip)
     if espera:
         flash(f"Muitas tentativas de login. Aguarde {espera // 60 + 1} minuto(s).", "erro")
         return render_template("admin/login.html", proximo=proximo), 429
 
-    usuario = texto(request.form.get("usuario"))[:40]
+    # Limite por conta: mesmo trocando de IP, a mesma conta não aceita chutes infinitos.
+    espera_conta, vaga_conta = limitador_login_conta.iniciar(chave_conta) if chave_conta else (0, None)
+    if espera_conta:
+        limitador_login.cancelar(vaga)
+        flash(f"Muitas tentativas de login. Aguarde {espera_conta // 60 + 1} minuto(s).", "erro")
+        return render_template("admin/login.html", proximo=proximo), 429
+
     senha = request.form.get("senha", "")[:200]
     row = get_db().execute(
         "SELECT id, usuario, senha_hash, sessao_token FROM usuarios WHERE usuario = %s", (usuario,)
@@ -78,11 +86,16 @@ def login():
     senha_ok = check_password_hash(row["senha_hash"] if row else _HASH_FICTICIO, senha)
     if not (row and senha_ok):
         limitador_login.registrar_falha(ip, vaga)
+        if chave_conta:
+            limitador_login_conta.registrar_falha(chave_conta, vaga_conta)
         flash("Usuário ou senha incorretos.", "erro")
         return render_template("admin/login.html", proximo=proximo), 401
 
     limitador_login.cancelar(vaga)
     limitador_login.registrar_sucesso(ip)
+    if chave_conta:
+        limitador_login_conta.cancelar(vaga_conta)
+        limitador_login_conta.registrar_sucesso(chave_conta)
     iniciar_sessao(row)
     return redirect(destino_seguro(request.form.get("next")) or url_for("admin.pedidos"))
 
@@ -134,10 +147,10 @@ def buscar_pedidos(filtros: dict):
         condicoes.append("p.data_desejada = %s")
         params.append(date.fromisoformat(filtros["data_retirada"]))
     if filtros["instituicao"]:
-        # Escapa \, % e _ para que sejam tratados como texto comum no padrão.
+        # Escapa \\, % e _ para que sejam tratados como texto comum no padrão.
         # ILIKE = LIKE sem diferenciar maiúsculas (como o LIKE do SQLite fazia).
         termo = filtros["instituicao"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        condicoes.append("p.instituicao ILIKE %s ESCAPE '\\'")
+        condicoes.append("p.instituicao ILIKE %s ESCAPE '\\\\'")
         params.append(f"%{termo}%")
     where = ("WHERE " + " AND ".join(condicoes)) if condicoes else ""
     return get_db().execute(
