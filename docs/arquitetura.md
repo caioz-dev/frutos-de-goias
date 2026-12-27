@@ -481,7 +481,7 @@ alterar a página ou enviar requisições direto. **Toda** validação é refeit
 Todas as consultas usam marcadores `%s` e passam os valores separadamente para o `psycopg`, que
 os envia ao PostgreSQL fora do texto do comando. O texto do usuário **nunca** é concatenado no
 SQL, então um valor como `' OR 1=1; DROP TABLE pedidos; --` é tratado só como texto. O filtro por
-instituição usa `ILIKE %s ESCAPE '\\'` e escapa `\\`, `%` e `_`.
+instituição usa `ILIKE %s ESCAPE '\'` e escapa `\`, `%` e `_`.
 Há um teste que envia esse ataque e confere que a tabela continua intacta.
 
 ### 4.9 XSS: escape automático e Content-Security-Policy
