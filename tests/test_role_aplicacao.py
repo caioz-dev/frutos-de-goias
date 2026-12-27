@@ -55,9 +55,10 @@ def test_site_inteiro_funciona_com_a_role_restrita(app, url_restrita):
     # Área do dono.
     assert login(dono, senha="errada").status_code == 401
     assert login(dono).status_code == 302
-    token = token_csrf(dono, "/admin/sabores")
 
     def enviar(url, **dados):
+        # O token CSRF é de uso único: cada POST aceito troca o token.
+        token = token_csrf(dono, "/admin/sabores")
         return dono.post(url, data={"csrf_token": token, **dados}).status_code
 
     pequi = id_sabor(app, "Pequi")

@@ -29,6 +29,15 @@ def test_csrf_protege_login_e_admin(client):
     assert client.post("/admin/logout").status_code == 400
 
 
+def test_token_csrf_de_uso_unico(client, app):
+    token = token_csrf(client, "/pedido")
+    dados = dados_pedido(app)
+    dados["csrf_token"] = token
+    assert client.post("/pedido", data=dados).status_code == 302
+    dados["csrf_token"] = token  # o POST aceito trocou o segredo da sessão
+    assert client.post("/pedido", data=dados).status_code == 400
+
+
 def test_token_de_uma_sessao_nao_vale_em_outra(client, app):
     token = token_csrf(client, "/pedido")
     outro = app.test_client()
@@ -45,6 +54,7 @@ def test_cabecalhos_de_seguranca(client):
     csp = resp.headers["Content-Security-Policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert "unsafe-inline" not in csp
+    assert resp.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=(), payment=()"
 
 
 def test_admin_nao_fica_em_cache(client):
@@ -136,7 +146,7 @@ def test_hsts_so_em_producao(client):
     assert "Strict-Transport-Security" not in client.get("/").headers
     prod = create_app(config_teste(PRODUCAO=True, SECRET_KEY="p" * 64))
     hsts = prod.test_client().get("/").headers["Strict-Transport-Security"]
-    assert "max-age=31536000" in hsts
+    assert "max-age=31536000" in hsts and "includeSubDomains" in hsts
 
 
 def test_producao_desliga_debug_e_exige_chave_forte(app):
@@ -164,6 +174,17 @@ def falhar_login(app, ip_encaminhado: str, vezes: int = 1):
     cliente = app.test_client()
     cliente.environ_base["HTTP_X_FORWARDED_FOR"] = ip_encaminhado
     return [login(cliente, senha="errada").status_code for _ in range(vezes)][-1]
+
+
+def test_bloqueio_por_conta_vale_entre_ips(app):
+    """10 falhas para o mesmo usuário, de IPs diferentes, bloqueiam a conta."""
+    atras_do_proxy = create_app(config_teste(PROXY_CONFIAVEL=1))
+    for i in range(10):
+        assert falhar_login(atras_do_proxy, f"203.0.113.{i}") == 401
+    assert falhar_login(atras_do_proxy, "203.0.113.99") == 429  # IP novo, conta bloqueada
+    outro = atras_do_proxy.test_client()
+    outro.environ_base["HTTP_X_FORWARDED_FOR"] = "203.0.113.99"
+    assert login(outro, usuario="outro", senha="errada").status_code == 401  # outra conta segue livre
 
 
 def test_com_proxy_confiavel_limitador_usa_ip_real(app):
