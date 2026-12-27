@@ -273,7 +273,7 @@ sequenceDiagram
     end
 
     Dono->>S: POST /admin/login (usuário, senha, csrf_token)
-    S->>S: Limite de tentativas por IP<br/>check_password_hash
+    S->>S: Limite de tentativas por IP e por conta<br/>check_password_hash
     S-->>Dono: Sessão autenticada
     Dono->>S: GET /admin/pedidos?status=Novo&data_pedido=hoje
     S->>DB: SELECT com filtros parametrizados
@@ -313,7 +313,7 @@ A tabela resume os mecanismos. Cada um é detalhado em seguida.
 | 3 | Senha com hash | Vazamento do banco expor senhas | `rotas_admin.py`, comandos `criar-admin` e `trocar-senha` |
 | 4 | Sessão com cookie seguro | Roubo de sessão, CSRF | `app/__init__.py` |
 | 5 | Proteção CSRF | Site externo enviar formulários em nome do usuário | Flask-WTF, todos os formulários |
-| 6 | Limite de tentativas (no banco, por IP real) | Adivinhação de senha (força bruta) | `seguranca.py`, `ProxyFix` em `app/__init__.py`, rotas |
+| 6 | Limite de tentativas (no banco, por IP real e por conta) | Adivinhação de senha (força bruta) | `seguranca.py`, `ProxyFix` em `app/__init__.py`, rotas |
 | 7 | Validação no servidor | Dados inválidos ou manipulados | `seguranca.py`, rotas |
 | 8 | SQL parametrizado | Injeção de SQL | todas as consultas |
 | 9 | Escape automático de HTML + CSP | XSS (injeção de scripts) | Jinja2, `seguranca.py` |
@@ -347,12 +347,12 @@ autoassinado, ele poderia travar o acesso ao `localhost` no navegador.
 
 **Em produção (Vercel):** o TLS termina na borda da Vercel, com certificado válido emitido e
 renovado automaticamente; não há aviso no navegador. Como agora a identidade do servidor é
-verificável, a aplicação envia **`Strict-Transport-Security: max-age=31536000`** (só quando
-`AMBIENTE=producao` ou rodando na Vercel): por um ano o navegador passa a usar sempre `https://`
-nesse domínio, mesmo se alguém digitar `http://`, o que impede ataques de rebaixamento para HTTP.
-`includeSubDomains` foi deixado de fora de propósito, para não afetar outros subdomínios caso a
-sorveteria passe a usar um domínio próprio. A conexão entre a função e o Neon também é cifrada
-(`sslmode=require` na URL).
+verificável, a aplicação envia **`Strict-Transport-Security: max-age=31536000; includeSubDomains`**
+(só quando `AMBIENTE=producao` ou rodando na Vercel): por um ano o navegador passa a usar sempre
+`https://` nesse domínio e nos subdomínios dele, mesmo se alguém digitar `http://`, o que impede
+ataques de rebaixamento para HTTP. Os subdomínios de um domínio próprio da sorveteria também
+passam a exigir HTTPS. A conexão entre a função e o Neon também é cifrada (`sslmode=require` na
+URL).
 
 ### 4.2 Segredos fora do código (`.env`)
 
@@ -408,13 +408,19 @@ inserido como campo oculto nos formulários. Um site externo não consegue ler e
 a requisição forjada é recusada com **400 "Formulário expirado"**. Os testes verificam POST sem
 token, com token falso e com token de outra sessão.
 
+O token é de **uso único**: `rotacionar_csrf` troca o segredo da sessão depois de todo POST
+aceito que redireciona, então o token usado não vale de novo. Respostas com erro de formulário
+(400, 401, 429) mantêm o token, para o formulário devolvido continuar válido.
+
 ### 4.6 Limite de tentativas
 
 `LimitadorTentativas` (em `seguranca.py`) guarda **no PostgreSQL**, por endereço IP, as falhas
 recentes (tabela `tentativas_falhas`) e os bloqueios ativos (tabela `bloqueios`):
 
-- **Login:** 5 falhas em 5 minutos bloqueiam o IP por **5 minutos** (HTTP 429). Durante o bloqueio,
-  até a senha correta é recusada. Um login bem-sucedido zera o contador.
+- **Login:** 5 falhas em 5 minutos bloqueiam o IP por **5 minutos** (HTTP 429). Além do IP, 10
+  falhas para o mesmo usuário, de qualquer IP, bloqueiam a conta por 5 minutos (a chave é
+  `conta:<usuário>`). Durante o bloqueio, até a senha correta é recusada. Um login bem-sucedido
+  zera os dois contadores.
 - **Consulta pública de pedido:** 10 falhas bloqueiam por 5 minutos. Isso dificulta "chutar"
   telefones para descobrir o status de pedidos alheios. Uma consulta certa não zera o contador
   (senão bastaria intercalar um pedido próprio); as falhas só expiram com a janela.
@@ -475,7 +481,7 @@ alterar a página ou enviar requisições direto. **Toda** validação é refeit
 Todas as consultas usam marcadores `%s` e passam os valores separadamente para o `psycopg`, que
 os envia ao PostgreSQL fora do texto do comando. O texto do usuário **nunca** é concatenado no
 SQL, então um valor como `' OR 1=1; DROP TABLE pedidos; --` é tratado só como texto. O filtro por
-instituição usa `ILIKE %s ESCAPE '\'` e escapa `\`, `%` e `_`.
+instituição usa `ILIKE %s ESCAPE '\\'` e escapa `\\`, `%` e `_`.
 Há um teste que envia esse ataque e confere que a tabela continua intacta.
 
 ### 4.9 XSS: escape automático e Content-Security-Policy
@@ -497,6 +503,7 @@ Adicionados a toda resposta por `aplicar_cabecalhos`:
 | `X-Content-Type-Options` | `nosniff` | o navegador não "adivinha" o tipo de arquivo |
 | `X-Frame-Options` | `DENY` | o site não pode ser aberto dentro de um iframe (clickjacking) |
 | `Referrer-Policy` | `same-origin` | o endereço das páginas não vaza para outros sites |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` | desliga câmera, microfone, geolocalização e pagamentos no navegador |
 | `Cache-Control` | `no-store` em `/admin` e na confirmação do pedido; `no-cache` nas outras páginas; `public, max-age=31536000, immutable` em estáticos com `?v=` | dados de clientes não ficam no cache; páginas sempre conferidas com o servidor (ver 4.12) |
 | `Vercel-CDN-Cache-Control` | `no-store` nas páginas | a CDN da Vercel não guarda cópia das páginas (a Vercel consome o cabeçalho e não o repassa) |
 
@@ -541,8 +548,9 @@ página, sem limpar cache.
 ### 4.13 Limitações conhecidas (fora do escopo)
 
 - Versão local: certificado autoassinado (ver 4.1).
-- O limitador considera o IP. Se várias pessoas acessarem por trás do mesmo roteador com NAT (ex.:
-  Wi-Fi de uma escola), elas compartilham o contador.
+- O limitador considera o IP e, no login, também a conta. Várias pessoas atrás do mesmo roteador
+  com NAT (ex.: Wi-Fi de uma escola) compartilham o contador por IP; e 10 falhas contra um
+  usuário bloqueiam o login dele por 5 minutos, mesmo que o atacante troque de IP.
 - Os arquivos de `public/static` são servidos pela CDN da Vercel e não recebem os cabeçalhos de
   `aplicar_cabecalhos` (só CSS, JS e imagem, sem dados de clientes; HSTS vale para o domínio a
   partir de qualquer página HTML). O cache deles é definido em `vercel.json`.
